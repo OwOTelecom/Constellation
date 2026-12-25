@@ -73,8 +73,8 @@ jobs:
           ## Docker images
 
           \`\`\`
-          docker pull $IMAGE-scmt:${VERSION#v}
-          docker pull $IMAGE-video:${VERSION#v}
+          docker pull ${IMAGE,,}-scmt:${VERSION#v}
+          docker pull ${IMAGE,,}-video:${VERSION#v}
           \`\`\`
           NOTES
           )"

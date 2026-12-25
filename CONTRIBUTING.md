@@ -3,6 +3,10 @@
 Please remember to follow these contributing guidelines when committing or submitting a pull request to this
 repository.
 
+> [!NOTE]
+> Pull requests are not enabled while Constellation is in public preview and active development continues. These
+> guidelines will apply once they are enabled.
+
 ## Commit Message Guidelines
 
 Each commit message consists of a **header**, a **body**, and a **footer**. The header has a special format that
@@ -21,7 +25,7 @@ The **header** is mandatory and the **scope** of the header is optional.
 Example - `fix: remove unused dependency Serilog.Sinks.Debug`
 
 Any line of the commit message cannot be longer than 100 characters. This allows the message to be easier to read on
-BitBucket as well as in various Git tools.
+GitHub as well as in various Git tools.
 
 #### Type
 
@@ -68,7 +72,7 @@ message is then used for this.
 
 ## Pull Request Guidelines
 
-Pull requests are the best way to propose changes to the Constellation codebase. We actively welcome your pull requests.
+Once pull requests are enabled, they are the best way to propose changes to the Constellation codebase.
 
 #### Forking
 
@@ -105,7 +109,7 @@ Please follow the **Commit Message Guidelines** above when writing commit messag
     * The squash merge into `master` will use the `merge` type in the commit message. For example:
       `merge: branch 'work/2025.12.1' into branch 'master'`
     * Ensure the resulting squash commit message follows the Commit Message Guidelines and is edited if needed.
-* Including a issue ID in the scope is strongly recommended for consistency and traceability.
+* Including an issue ID in the scope is strongly recommended for consistency and traceability.
 
 #### Force Pushing
 
