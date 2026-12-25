@@ -1,0 +1,267 @@
+@using Constellation.Server.SCMT.Archives
+@inherits StatusComponentBase
+@inject BundleService Bundles
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+@if (progress is not null)
+{
+    <p class="small text-body-secondary">@progress</p>
+}
+
+<Card Title="@($"Upload to {FolderTitle}")">
+    <div class="row g-3">
+        <Field Label="Files" Class="col-md-6">
+            <InputFile @key="filesKey" class="form-control" multiple disabled="@busy" OnChange="UploadFilesAsync"/>
+        </Field>
+        <Field Label="ZIP Contents" Class="col-md-6">
+            <InputFile @key="zipKey" class="form-control" accept=".zip" disabled="@busy" OnChange="UploadZipAsync"/>
+        </Field>
+    </div>
+</Card>
+
+<Card Title="@($"Convert Images to {FolderTitle}")">
+    <div class="row g-3">
+        <Field Label="Size" Class="col-md-6">
+            <div class="input-group">
+                <select class="form-select" @bind="preset">
+                    @for (int i = 0; i < Presets.Length; i++)
+                    {
+                        <option value="@i">@Presets[i].Label</option>
+                    }
+                    <option value="@Presets.Length">Custom</option>
+                </select>
+                @if (preset == Presets.Length)
+                {
+                    <input class="form-control" type="number" min="1" max="@VizImage.MaxDimension" aria-label="Width"
+                           @bind="width"/>
+                    <span class="input-group-text">&times;</span>
+                    <input class="form-control" type="number" min="1" max="@VizImage.MaxDimension" aria-label="Height"
+                           @bind="height"/>
+                }
+            </div>
+        </Field>
+        <Field Label="Fit" Class="col-md-6">
+            <select class="form-select" @bind="fit">
+                <option value="@VizImageFit.Stretch">Stretch</option>
+                <option value="@VizImageFit.Contain">Fit</option>
+                <option value="@VizImageFit.Cover">Fill</option>
+            </select>
+        </Field>
+        <Field Label="Images" Class="col-md-6">
+            <InputFile @key="imagesKey" class="form-control" multiple accept=".png,.jpg,.jpeg,.webp,.bmp,.gif"
+                       disabled="@busy"
+                       OnChange="ConvertImagesAsync"/>
+        </Field>
+        <div class="col-md-6 d-flex flex-wrap align-self-end column-gap-4 pb-2">
+            <Check Label="Keep Transparency" @bind-Value="keepAlpha"/>
+            <Check Label="Create Folders" @bind-Value="ownFolder"/>
+        </div>
+    </div>
+</Card>
+
+@code {
+
+    /// <summary>
+    ///     The largest accepted file or ZIP upload, in bytes.
+    /// </summary>
+    public const long MaxFileSize = 2L * 1024 * 1024 * 1024;
+
+    private const int MaxFiles = 1000;
+    private const long MaxImageSize = 64 * 1024 * 1024;
+
+    private static readonly (string Label, int? Width, int? Height)[] Presets =
+    [
+        ("720 × 480", 720, 480),
+        ("1920 × 1080", 1920, 1080),
+        ("Original", null, null),
+    ];
+
+    private bool busy, keepAlpha, ownFolder;
+    private int filesKey, height = 480, imagesKey, preset, width = 720, zipKey;
+    private VizImageFit fit = VizImageFit.Stretch;
+    private string? progress;
+
+    /// <summary>
+    ///     The ID of the draft that receives the files.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public Guid BundleId { get; set; }
+
+    /// <summary>
+    ///     The destination folder, or an empty string for the top level.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Folder { get; set; } = "";
+
+    private string FolderLabel => Folder.Length == 0
+        ? "the top level"
+        : Folder;
+
+    private string FolderTitle => Folder.Length == 0
+        ? "Top Level"
+        : Folder;
+
+    private VizImageOptions ImageOptions => preset < Presets.Length
+        ? new VizImageOptions(Presets[preset].Width, Presets[preset].Height, fit, keepAlpha)
+        : new VizImageOptions(width, height, fit, keepAlpha);
+
+    private async Task<BundleUpload[]> ConvertAsync(IBrowserFile file, VizImageOptions options)
+    {
+        if (file.Size > MaxImageSize) throw new InvalidDataException($"it is larger than {Formatting.Size(MaxImageSize)}");
+
+        using MemoryStream source = new((int)file.Size);
+        await using (Stream upload = file.OpenReadStream(MaxImageSize)) await upload.CopyToAsync(source);
+        VizImageFiles output = await Task.Run(() => VizImage.Create(source.ToArray(), options));
+
+        string name = SafeName(Path.GetFileNameWithoutExtension(file.Name));
+        string target = ownFolder
+            ? BundleService.Combine(Folder, name)
+            : Folder;
+        return
+        [
+            new BundleUpload(BundleService.Combine(target, name + PeakImage.Extension), () => new MemoryStream(output.Peak, false)),
+            new BundleUpload(BundleService.Combine(target, name + VizIcon.Extension), () => new MemoryStream(output.Icon, false)),
+        ];
+    }
+
+    private async Task ConvertImagesAsync(InputFileChangeEventArgs e)
+    {
+        VizImageOptions options = ImageOptions;
+        List<string> failed = [];
+        List<BundleUpload> batch = [];
+        int converted = 0;
+
+        await RunAsync(async () =>
+        {
+            if (e.FileCount > MaxFiles)
+            {
+                SetStatus($"Pick at most {MaxFiles:N0} images at a time.", true);
+                return;
+            }
+
+            IReadOnlyList<IBrowserFile> files = e.GetMultipleFiles(MaxFiles);
+            foreach (IBrowserFile file in files)
+            {
+                progress = $"Converting {file.Name} ({converted + failed.Count + 1} of {files.Count})...";
+                StateHasChanged();
+                try
+                {
+                    batch.AddRange(await ConvertAsync(file, options));
+                    converted++;
+                }
+                catch (InvalidDataException ex)
+                {
+                    failed.Add($"{file.Name} ({ex.Message.TrimEnd('.')})");
+                }
+
+                if (batch.Count >= 50) await FlushAsync(batch);
+            }
+
+            await FlushAsync(batch);
+            string message = $"Converted {Formatting.Plural(converted, "image")} to Viz images in {FolderLabel}.";
+            SetStatus(failed.Count == 0
+                ? message
+                : $"{message} Couldn't convert {string.Join(", ", failed)}.", failed.Count > 0);
+        });
+        imagesKey++;
+    }
+
+    private async Task FlushAsync(List<BundleUpload> batch)
+    {
+        if (batch.Count == 0) return;
+
+        await Bundles.AddFilesAsync(BundleId, batch, CancellationToken.None);
+        batch.Clear();
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        (busy, Status) = (true, null);
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
+        {
+            SetStatus(ex.Message, true);
+        }
+        finally
+        {
+            (busy, progress) = (false, null);
+        }
+    }
+
+    private async Task UploadFilesAsync(InputFileChangeEventArgs e)
+    {
+        await RunAsync(async () =>
+        {
+            if (e.FileCount > MaxFiles)
+            {
+                SetStatus($"Pick at most {MaxFiles:N0} files at a time.", true);
+                return;
+            }
+
+            IReadOnlyList<IBrowserFile> files = e.GetMultipleFiles(MaxFiles);
+            if (files.FirstOrDefault(f => f.Size > MaxFileSize) is { } large)
+            {
+                SetStatus(Uploads.TooLarge(large, MaxFileSize, "upload"), true);
+                return;
+            }
+
+            if (files.FirstOrDefault(f => !BundleService.IsValidName(f.Name)) is { } invalid)
+            {
+                SetStatus($"{invalid.Name} isn't a valid Star file name.", true);
+                return;
+            }
+
+            progress = $"Uploading {Formatting.Plural(files.Count, "file")}, {Formatting.Size(files.Sum(f => f.Size))}...";
+            StateHasChanged();
+            int count = await Bundles.AddFilesAsync(BundleId,
+                [.. files.Select(f => new BundleUpload(BundleService.Combine(Folder, f.Name), () => f.OpenReadStream(MaxFileSize)))],
+                CancellationToken.None);
+            SetStatus($"Added {Formatting.Plural(count, "file")} to {FolderLabel}.");
+        });
+        filesKey++;
+    }
+
+    private async Task UploadZipAsync(InputFileChangeEventArgs e)
+    {
+        await RunAsync(async () =>
+        {
+            if (e.File.Size > MaxFileSize)
+            {
+                SetStatus(Uploads.TooLarge(e.File, MaxFileSize, "upload"), true);
+                return;
+            }
+
+            progress = $"Uploading {e.File.Name} ({Formatting.Size(e.File.Size)})...";
+            StateHasChanged();
+            await using FileStream buffer = await Uploads.BufferAsync(e.File, MaxFileSize);
+
+            progress = $"Extracting {e.File.Name}...";
+            StateHasChanged();
+            BundleArchiveResult result = await Bundles.AddArchiveAsync(BundleId, Folder, buffer, CancellationToken.None);
+            string message = $"Added {Formatting.Plural(result.Added, "file")} from {e.File.Name} to {FolderLabel}.";
+            SetStatus(result.Skipped.Count == 0
+                    ? message
+                    : $"{message} Skipped {result.Skipped.Count:N0} entries with invalid names: {string.Join(", ", result.Skipped.Take(10))}.",
+                result.Skipped.Count > 0);
+        });
+        zipKey++;
+    }
+
+    private static string SafeName(string name)
+    {
+        string safe = string.Concat(name.Select(c => char.IsControl(c) || BundleService.InvalidNameChars.Contains(c)
+                ? '_'
+                : c))
+            .Trim()
+            .TrimEnd('.', ' ');
+        return BundleService.IsValidName(safe)
+            ? safe
+            : "image";
+    }
+
+}

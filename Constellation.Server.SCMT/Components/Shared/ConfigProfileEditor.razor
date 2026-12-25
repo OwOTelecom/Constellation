@@ -1,0 +1,120 @@
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-md">
+        <label class="form-label" for="@($"{Prefix}-filter")">Filter Keys and Values</label>
+        <input id="@($"{Prefix}-filter")" class="form-control" type="search" placeholder="e.g. Radar, Airport, Traffic"
+               @bind="filter" @bind:event="oninput"/>
+    </div>
+    <div class="col-md-auto">
+        <div class="form-check mb-2">
+            <input id="@($"{Prefix}-filled")" class="form-check-input" type="checkbox" @bind="filledOnly"/>
+            <label class="form-check-label" for="@($"{Prefix}-filled")">Hide Empty Values</label>
+        </div>
+    </div>
+</div>
+
+@if (Profile.Items is null)
+{
+    <p class="text-body-secondary">
+        This headend has no MachineProductCfg file.
+        <button type="button" class="btn btn-sm btn-secondary" @onclick="CreateItems">Create One</button>
+    </p>
+}
+else
+{
+    List<ConfigItem> shown = [.. Profile.Items.Where(Matches)];
+    <div class="row g-2 hn-config-items">
+        @foreach (ConfigItem item in shown)
+        {
+            string id = $"{Prefix}-{item.Key}";
+            <div class="col-md-6 d-flex align-items-center gap-2">
+                <label class="hn-config-key font-monospace small text-truncate" for="@id"
+                       title="@item.Key">@item.Key</label>
+                <input id="@id" class="form-control form-control-sm" spellcheck="false"
+                       readonly="@(item.Key == "HeadendId")" @bind="item.Value"/>
+            </div>
+        }
+    </div>
+    <div class="form-text">Showing @shown.Count of @Profile.Items.Count keys.</div>
+}
+
+<div class="mt-3">
+    <label class="form-label" for="@($"{Prefix}-flag")">StarFlags</label>
+    @if (Profile.StarFlags is null)
+    {
+        <p class="text-body-secondary mb-0">
+            This headend has no StarFlags file.
+            <button type="button" class="btn btn-sm btn-secondary" @onclick="() => Profile.StarFlags = []">
+                Create One
+            </button>
+        </p>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-2 mb-2">
+            @foreach (string flag in Profile.StarFlags.ToList())
+            {
+                <span class="badge text-bg-light border fw-normal d-inline-flex align-items-center gap-1">
+                    @flag
+                    <button type="button" class="btn-close" style="font-size: .55rem" aria-label="@($"Remove {flag}")"
+                            @onclick="() => Profile.StarFlags.Remove(flag)"></button>
+                </span>
+            }
+            @if (Profile.StarFlags.Count == 0)
+            {
+                <span class="text-body-secondary">No flags.</span>
+            }
+        </div>
+        <div class="input-group" style="max-width: 28rem">
+            <input id="@($"{Prefix}-flag")" class="form-control form-control-sm" placeholder="e.g. Platform_I2XD"
+                   @bind="newFlag" @bind:event="oninput"/>
+            <button type="button" class="btn btn-sm btn-secondary" disabled="@string.IsNullOrWhiteSpace(newFlag)"
+                    @onclick="AddFlag">Add Flag
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+
+    private bool filledOnly;
+    private string? filter, newFlag;
+
+    /// <summary>
+    ///     The profile to edit in place.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public ConfigProfile Profile { get; set; } = null!;
+
+    /// <summary>
+    ///     The prefix that keeps the HTML IDs of the inputs unique.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Prefix { get; set; } = "";
+
+    /// <summary>
+    ///     The items copied when creating a MachineProductCfg, or <see langword="null" /> to start empty.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<ConfigItem>? Template { get; set; }
+
+    private void AddFlag()
+    {
+        string flag = newFlag!.Trim();
+        if (!Profile.StarFlags!.Contains(flag)) Profile.StarFlags.Add(flag);
+        newFlag = null;
+    }
+
+    private void CreateItems() => Profile.Items = Template?.Select(i => new ConfigItem
+                                                      {
+                                                          Key   = i.Key,
+                                                          Value = i.Value,
+                                                      })
+                                                      .ToList() ??
+                                                  [];
+
+    private bool Matches(ConfigItem item) => (!filledOnly || item.Value.Length > 0) &&
+                                             (string.IsNullOrWhiteSpace(filter) || item.Key.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) || item.Value.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase));
+
+}

@@ -1,0 +1,166 @@
+@using Constellation.Core.Shared
+@inherits StatusComponentBase
+@inject StarService Stars
+@inject ConfirmService Confirm
+
+<label class="form-label" for="bundle-upload">StarBundle or Upgrade ZIP</label>
+<InputFile @key="inputKey" id="bundle-upload" class="form-control" accept=".zip" disabled="@(cancel is not null)"
+           OnChange="UploadAsync"/>
+
+@if (cancel is not null)
+{
+    <div class="d-flex align-items-center gap-2 mt-3">
+        <div class="progress flex-grow-1" role="progressbar" aria-label="Upload progress" aria-valuenow="@Percent"
+             aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-bar" style="width: @(Percent)%"></div>
+        </div>
+        <span class="small text-body-secondary text-nowrap">@Formatting.Size(sent) of @Formatting.Size(size)</span>
+        <button class="btn btn-sm btn-secondary" @onclick="() => cancel?.Cancel()">Cancel</button>
+    </div>
+}
+
+@if (Status is not null)
+{
+    <div class="mt-3">
+        <StatusAlert @bind-Message="Status" Error="StatusError"/>
+    </div>
+}
+
+@if (path is not null)
+{
+    <div class="d-flex flex-wrap align-items-end gap-2 mt-3">
+        <button class="btn btn-primary" disabled="@running" @onclick="StageStarBundleAsync">Stage StarBundle</button>
+        <div class="ms-auto">
+            <label class="form-label" for="release-name">Release Name</label>
+            <div class="input-group">
+                <input id="release-name" class="form-control font-monospace" spellcheck="false" autocomplete="off"
+                       @bind="releaseName" @bind:event="oninput"/>
+                <button class="btn btn-primary" disabled="@(running || !IsReleaseNameValid)"
+                        @onclick="StoreUpgradeAsync">Store Upgrade
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+
+    private const long MaxSize = 2L * 1024 * 1024 * 1024;
+
+    private CancellationTokenSource? cancel;
+    private int inputKey;
+    private long sent, size;
+    private string? path, releaseName;
+    private bool running;
+
+    /// <summary>
+    ///     The ID of the Star that receives the upload.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public Guid StarId { get; set; }
+
+    /// <summary>
+    ///     The Star name shown in messages.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string StarName { get; set; } = "";
+
+    private bool IsReleaseNameValid => !string.IsNullOrWhiteSpace(releaseName) && I2JobCatalog.Validate(I2JobCatalog.Job("Store Upgrade").Params[0], releaseName) is null;
+
+    private int Percent => size == 0
+        ? 0
+        : (int)(sent * 100 / size);
+
+    private async Task RunAsync(string jobName, Dictionary<string, string?> values, string message)
+    {
+        string command = I2JobCatalog.Command(jobName, values);
+        if (!await Confirm.ConfirmAsync(new ConfirmRequest(jobName, message, jobName, Detail: command))) return;
+
+        running = true;
+        try
+        {
+            ExecOutcome outcome = await Stars.ExecAsync(StarId, command, true);
+            SetStatus(outcome.Success
+                ? $"{jobName} sent to {StarName}."
+                : $"{jobName} failed on {StarName}: {outcome.Error ?? outcome.Output}", !outcome.Success);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"{jobName} failed on {StarName}: {ex.Message}", true);
+        }
+        finally
+        {
+            running = false;
+        }
+    }
+
+    private Task StageStarBundleAsync() => RunAsync("Stage StarBundle", new Dictionary<string, string?>
+        {
+            [I2JobCatalog.FileParam] = path,
+        },
+        $"{StarName} will stage the uploaded StarBundle and apply it when its scheduled time arrives.");
+
+    private Task StoreUpgradeAsync() => RunAsync("Store Upgrade", new Dictionary<string, string?>
+        {
+            ["ReleaseName"]          = releaseName!.Trim(),
+            [I2JobCatalog.FileParam] = path,
+        },
+        $@"{StarName} will move the uploaded upgrade to Managed\System\Upgrades\Pending as {releaseName!.Trim()}. It will not be installed until it is staged.");
+
+    private async Task TransferAsync(IBrowserFile file)
+    {
+        (cancel, sent, size) = (new CancellationTokenSource(), 0, file.Size);
+        int shown = 0;
+        Progress<long> progress = new(bytes =>
+        {
+            sent = bytes;
+            if (Percent == shown) return;
+
+            shown = Percent;
+            StateHasChanged();
+        });
+
+        try
+        {
+            await using Stream stream = file.OpenReadStream(MaxSize, cancel.Token);
+            TransferResult result = await Stars.UploadAsync(StarId, file.Name, file.Size, stream, progress, cancel.Token);
+            if (result.Success) (path, releaseName) = (file.Name, file.Name);
+            SetStatus(result.Success
+                ? $"{file.Name} ({Formatting.Size(result.Bytes)}) stored on {StarName} at {result.Path ?? file.Name}."
+                : $"Upload of {file.Name} to {StarName} failed: {result.Error}", !result.Success);
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus($"Upload of {file.Name} to {StarName} was cancelled.", true);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Upload of {file.Name} to {StarName} failed: {ex.Message}", true);
+        }
+        finally
+        {
+            cancel.Dispose();
+            cancel = null;
+        }
+    }
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        (Status, path) = (null, null);
+        string name = e.File.Name;
+        if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+            name.IndexOfAny(['<', '>', ':', '"', '/', '\\', '|', '?', '*', '(', ')']) >= 0 ||
+            name.Any(char.IsControl))
+            SetStatus($"{name} isn't a valid ZIP file name.", true);
+        else if (e.File.Size > MaxSize)
+            SetStatus(Uploads.TooLarge(e.File, MaxSize, "upload"), true);
+        else if (await Confirm.ConfirmAsync(new ConfirmRequest("Upload to Star",
+                     $"{name} ({Formatting.Size(e.File.Size)}) will be transferred to {StarName}. An existing file with the same name will be overwritten.",
+                     "Upload")))
+            await TransferAsync(e.File);
+        inputKey++;
+    }
+
+}

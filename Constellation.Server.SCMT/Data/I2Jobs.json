@@ -1,0 +1,2543 @@
+[
+  {
+    "name": "Clear ANF",
+    "category": "General",
+    "security": 0,
+    "summary": "Clear all ANF state flags, set IRD to primary channel.",
+    "workRequests": [
+      {
+        "name": "clearANF",
+        "queue": "HighPriorityData"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Store Copy Split",
+    "category": "Data",
+    "security": 0,
+    "summary": "Stores copy split files to specified location.",
+    "workRequests": [
+      {
+        "name": "storeMediaFile",
+        "queue": "RoutineImage"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": ""
+      },
+      {
+        "name": "FileName",
+        "type": "String",
+        "description": "Name of the file on the file system."
+      },
+      {
+        "name": "Location",
+        "type": "String",
+        "description": "Absolute path where the file is to be stored."
+      }
+    ]
+  },
+  {
+    "name": "Bulletin Job",
+    "category": "General",
+    "security": 0,
+    "summary": "Build/Rebuild playlist to scroll active bulletins.",
+    "workRequests": [
+      {
+        "name": "bulletinJob",
+        "queue": "HighPriorityData"
+      }
+    ],
+    "params": [
+      {
+        "name": "Startup",
+        "type": "Boolean",
+        "description": "Executioner startup job."
+      }
+    ]
+  },
+  {
+    "name": "Test Bulletins",
+    "category": "Test",
+    "security": 1,
+    "summary": "Run the Bulletin Tester.",
+    "workRequests": [
+      {
+        "name": "runBulletinTester",
+        "queue": "RoutineData"
+      }
+    ],
+    "params": [
+      {
+        "name": "Duration",
+        "type": "Int32",
+        "description": "Duration (minutes)"
+      },
+      {
+        "name": "BulletinType",
+        "type": "String",
+        "description": "Bulletin type.",
+        "options": [
+          {
+            "text": "Flood Warning",
+            "value": "flood"
+          },
+          {
+            "text": "Thunderstorm Warning",
+            "value": "thunderstorm"
+          },
+          {
+            "text": "Tornado Warning",
+            "value": "tornado"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Test Text-To-Speech",
+    "category": "Test",
+    "security": 0,
+    "summary": "Translate text to spoken-word audio file.",
+    "workRequests": [
+      {
+        "name": "testTextToSpeechJob",
+        "queue": "RoutineData"
+      }
+    ],
+    "params": [
+      {
+        "name": "ApplyRules",
+        "type": "Boolean",
+        "description": ""
+      },
+      {
+        "name": "Beep",
+        "type": "Boolean",
+        "description": ""
+      },
+      {
+        "name": "Text",
+        "type": "String",
+        "description": ""
+      }
+    ]
+  },
+  {
+    "name": "Test Copysplit",
+    "category": "Playlist Management",
+    "security": 0,
+    "summary": "Send a copysplit file to the T2 offline decoder.",
+    "workRequests": [
+      {
+        "name": "testCopysplit",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": [
+      {
+        "name": "Repeat",
+        "type": "Int32",
+        "description": "Number of times to loop playback."
+      },
+      {
+        "name": "PlaylistId",
+        "type": "String",
+        "description": "Copysplit playlist id."
+      },
+      {
+        "name": "DurationFrames",
+        "type": "Int32",
+        "description": "Copysplit play duration frames."
+      },
+      {
+        "name": "DurationSeconds",
+        "type": "Int32",
+        "description": "Copysplit play duration seconds."
+      },
+      {
+        "name": "StartFrame",
+        "type": "Int32",
+        "description": "Copysplit start frame."
+      },
+      {
+        "name": "StartTime",
+        "type": "String",
+        "description": "Copysplit start time."
+      },
+      {
+        "name": "File",
+        "type": "String",
+        "description": "File or list of files separated by | character to enqueue into the board."
+      }
+    ]
+  },
+  {
+    "name": "XML File Viewer",
+    "category": "General",
+    "security": 0,
+    "summary": "Dumps the contents of an XML file to the Remote Management screen.",
+    "workRequests": [
+      {
+        "name": "xmlFileViewerJob",
+        "queue": "Background"
+      }
+    ],
+    "params": [
+      {
+        "name": "Path",
+        "type": "String",
+        "description": "Path of the XML file to open."
+      }
+    ]
+  },
+  {
+    "name": "Log Message",
+    "category": "General",
+    "security": 0,
+    "summary": "Logs a message to the log file.",
+    "workRequests": [
+      {
+        "name": "logMessage",
+        "queue": "Background"
+      }
+    ],
+    "params": [
+      {
+        "name": "Message",
+        "type": "String",
+        "description": "The message to log."
+      }
+    ]
+  },
+  {
+    "name": "Test",
+    "category": "General",
+    "security": 0,
+    "summary": "Test job that logs the fact that it is running.",
+    "workRequests": [
+      {
+        "name": "test",
+        "queue": "RoutineData"
+      }
+    ],
+    "params": [
+      {
+        "name": "Floatval",
+        "type": "Double",
+        "description": "Float value."
+      },
+      {
+        "name": "Intval",
+        "type": "Int32",
+        "description": "Integer value."
+      },
+      {
+        "name": "Doom",
+        "type": "Boolean",
+        "description": "Boolean value."
+      },
+      {
+        "name": "Booga",
+        "type": "String",
+        "description": "String value."
+      },
+      {
+        "name": "Wait",
+        "type": "Int32",
+        "description": "Time to sleep."
+      }
+    ]
+  },
+  {
+    "name": "Reprocess BERecords",
+    "category": "Job Management",
+    "security": 0,
+    "summary": "Generate DerivedBECraws, DerivedBEHeadline, and DerivedBEMarine based on previously saved DerivedBERecords.",
+    "workRequests": [
+      {
+        "name": "reProcessBERecordsJob",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Cancel Playlist",
+    "category": "Playlist Management",
+    "security": 1,
+    "summary": "Cancels a playlist which has been loaded or is running in the RenderController.",
+    "workRequests": [
+      {
+        "name": "cancelPres",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": [
+      {
+        "name": "State",
+        "type": "String",
+        "description": ""
+      },
+      {
+        "name": "StartTime",
+        "type": "String",
+        "description": "Start Time."
+      },
+      {
+        "name": "PresentationId",
+        "type": "String",
+        "description": "Presentation Id."
+      }
+    ]
+  },
+  {
+    "name": "Load Playlist",
+    "category": "Playlist Management",
+    "security": 1,
+    "summary": "Creates a playlist using the PlaylistBuilder which is then loaded into the RenderController.",
+    "workRequests": [
+      {
+        "name": "loadPres",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": [
+      {
+        "name": "Iteration",
+        "type": "Int32",
+        "description": ""
+      },
+      {
+        "name": "TagInstanceId",
+        "type": "String",
+        "description": ""
+      },
+      {
+        "name": "Logo",
+        "type": "String",
+        "description": ""
+      },
+      {
+        "name": "Duration",
+        "type": "Int32",
+        "description": "Duration of the Presentation."
+      },
+      {
+        "name": "PresentationId",
+        "type": "String",
+        "description": "Id of the Playlist."
+      },
+      {
+        "name": "Flavor",
+        "type": "String",
+        "description": ""
+      }
+    ]
+  },
+  {
+    "name": "Run Playlist",
+    "category": "Playlist Management",
+    "security": 1,
+    "summary": "Runs a playlist with the RenderController.",
+    "workRequests": [
+      {
+        "name": "runPres",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": [
+      {
+        "name": "StartTime",
+        "type": "String",
+        "description": "Start Time."
+      },
+      {
+        "name": "PresentationId",
+        "type": "String",
+        "description": "Presentation Id."
+      }
+    ]
+  },
+  {
+    "name": "Load and Run Playlist",
+    "category": "Playlist Management",
+    "security": 1,
+    "summary": "Creates a playlist using the PlaylistBuilder which is then loaded into the RenderController and runs it.",
+    "workRequests": [
+      {
+        "name": "loadRunPres",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": [
+      {
+        "name": "Iteration",
+        "type": "Int32",
+        "description": ""
+      },
+      {
+        "name": "PreRoll",
+        "type": "String",
+        "description": ""
+      },
+      {
+        "name": "TagInstanceId",
+        "type": "String",
+        "description": ""
+      },
+      {
+        "name": "Logo",
+        "type": "String",
+        "description": ""
+      },
+      {
+        "name": "Duration",
+        "type": "Int32",
+        "description": "Duration of the Presentation."
+      },
+      {
+        "name": "PresentationId",
+        "type": "String",
+        "description": "Id of the Playlist."
+      },
+      {
+        "name": "Flavor",
+        "type": "String",
+        "description": ""
+      }
+    ]
+  },
+  {
+    "name": "Test Local",
+    "category": "Test",
+    "security": 1,
+    "summary": "This job will run a 2 minute local with flavor M.",
+    "workRequests": [
+      {
+        "name": "testLocalJob",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Test Ldl",
+    "category": "Test",
+    "security": 1,
+    "summary": "This job will run a 2 minute lower display line with flavor C.",
+    "workRequests": [
+      {
+        "name": "testLdlJob",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Execute RenderScript",
+    "category": "Playlist Management",
+    "security": 0,
+    "summary": "Send render-script file to RenderController for execution. Dynamic playlist logic is bypassed.",
+    "workRequests": [
+      {
+        "name": "runRenderScript",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "The render-script file to run."
+      }
+    ]
+  },
+  {
+    "name": "Update Viz DP Files",
+    "category": "Playlist Management",
+    "security": 0,
+    "summary": "Sends command to RenderController to update dp files.",
+    "workRequests": [
+      {
+        "name": "updateVizDpFilesJob",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": [
+      {
+        "name": "DpFilePath",
+        "type": "String",
+        "description": "Dp file path."
+      }
+    ]
+  },
+  {
+    "name": "Set ANF Display Mode",
+    "category": "General",
+    "security": 1,
+    "summary": "Set ANF Display Mode using a configuration file.",
+    "workRequests": [
+      {
+        "name": "setANFDisplay",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set ANF Configuration",
+    "category": "General",
+    "security": 1,
+    "summary": "Set ANF configuration settings using a file.",
+    "workRequests": [
+      {
+        "name": "setANFConfig",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set State",
+    "category": "Playlist Management",
+    "security": 1,
+    "summary": "Sets the ANF state to on or off.",
+    "workRequests": [
+      {
+        "name": "setState",
+        "queue": "HighPriority"
+      }
+    ],
+    "params": [
+      {
+        "name": "StateType",
+        "type": "String",
+        "description": "State Type."
+      }
+    ]
+  },
+  {
+    "name": "Cancel Job",
+    "category": "Job Management",
+    "security": 1,
+    "summary": "Cancels a job given either an id or a work request.",
+    "workRequests": [
+      {
+        "name": "cancelJob",
+        "queue": "Admin"
+      }
+    ],
+    "params": [
+      {
+        "name": "QueueName",
+        "type": "String",
+        "description": "Name of the queue. Optional."
+      },
+      {
+        "name": "CancelWorkRequest",
+        "type": "String",
+        "description": "WorkRequest to cancel."
+      },
+      {
+        "name": "JobToCancelId",
+        "type": "UInt64",
+        "description": "JobID to cancel."
+      }
+    ]
+  },
+  {
+    "name": "Clear Queue",
+    "category": "Job Management",
+    "security": 0,
+    "summary": "Clears a queue.",
+    "workRequests": [
+      {
+        "name": "clearQueueJob",
+        "queue": "Admin"
+      }
+    ],
+    "params": [
+      {
+        "name": "QueueName",
+        "type": "String",
+        "description": "Name of the Queue."
+      }
+    ]
+  },
+  {
+    "name": "Queue Status",
+    "category": "Job Management",
+    "security": 2,
+    "summary": "Report the status of the job queues in the Executioner process.",
+    "workRequests": [
+      {
+        "name": "getQueueStatus",
+        "queue": "Admin"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Reboot",
+    "category": "General",
+    "security": 0,
+    "summary": "Shutdown the I2 Service and reboot the local machine.",
+    "workRequests": [
+      {
+        "name": "rebootStar",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Restart I2 Service",
+    "category": "General",
+    "security": 0,
+    "summary": "Restart the processes managed by the I2 Service.",
+    "workRequests": [
+      {
+        "name": "restartI2Service",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Restart Process",
+    "category": "General",
+    "security": 0,
+    "summary": "Restarts a process managed by the I2 Service.",
+    "workRequests": [
+      {
+        "name": "restartProcess",
+        "queue": "Status"
+      }
+    ],
+    "params": [
+      {
+        "name": "ProcessName",
+        "type": "String",
+        "description": "The name of the process to restart."
+      }
+    ]
+  },
+  {
+    "name": "Get I2 Process Status",
+    "category": "General",
+    "security": 2,
+    "summary": "Shows the status of processes managed by the I2 Service.",
+    "workRequests": [
+      {
+        "name": "getI2ProcessStatus",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Tsii Config",
+    "category": "I2 HD Configuration",
+    "security": 1,
+    "summary": "Sets the Tsii configuration.",
+    "workRequests": [
+      {
+        "name": "setTsiiConfig",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "DeviceType",
+        "type": "String",
+        "description": "Device Type."
+      },
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Tsii Encoder Config",
+    "category": "I2 HD Configuration",
+    "security": 1,
+    "summary": "Sends config values to configure Encoder Board.",
+    "workRequests": [
+      {
+        "name": "setTsiiEncoderConfig",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "TStormEncoderDpiPid",
+        "type": "String",
+        "description": "TSTORM_ENC_DPI_PID.",
+        "default": "220"
+      },
+      {
+        "name": "TStormEncoderPmtPid",
+        "type": "String",
+        "description": "TSTORM_ENC_PMT_PID.",
+        "default": "31"
+      },
+      {
+        "name": "TStormEncoderVidPid",
+        "type": "String",
+        "description": "TSTORM_ENC_VID_PID.",
+        "default": "32"
+      },
+      {
+        "name": "TStormEncoderAudPid",
+        "type": "String",
+        "description": "TSTORM_ENC_AUD_PID.",
+        "default": "33"
+      },
+      {
+        "name": "TStormEncoderTSRate",
+        "type": "String",
+        "description": "TSTORM_ENC_TSRATE.",
+        "default": "15000000"
+      },
+      {
+        "name": "TStormEncoderAudDelay",
+        "type": "String",
+        "description": "TSTORM_ENC_AUD_DELAY.",
+        "default": "-3920"
+      },
+      {
+        "name": "TStormEncoderTTL",
+        "type": "String",
+        "description": "TSTORM_ENC_TTL.",
+        "default": "10"
+      },
+      {
+        "name": "UdpOut",
+        "type": "String",
+        "description": "UDP_OUT, in the form 'udp:[ip address]:port'."
+      },
+      {
+        "name": "BoardIpType",
+        "type": "String",
+        "description": "BRD_IP_TYPE, either 'static' or 'dynamic'."
+      },
+      {
+        "name": "BoardIpAddress",
+        "type": "String",
+        "description": "BRD_IP_ADDR, in the form of ip."
+      },
+      {
+        "name": "BoardIpMask",
+        "type": "String",
+        "description": "BRD_IP_MASK, ex.(255.255.252.0)"
+      },
+      {
+        "name": "BoardIpBroadcast",
+        "type": "String",
+        "description": "BRD_IP_BROADCAST, in the form of ip."
+      },
+      {
+        "name": "BoardIpGateway",
+        "type": "String",
+        "description": "BRD_IP_GATEWAY, in the form of ip."
+      },
+      {
+        "name": "BoardType",
+        "type": "String",
+        "description": "BOARD_TYPE."
+      }
+    ]
+  },
+  {
+    "name": "Set Tsii Decoder Config",
+    "category": "I2 HD Configuration",
+    "security": 1,
+    "summary": "Sends config values to configure Decoder Board.",
+    "workRequests": [
+      {
+        "name": "setTsiiDecoderConfig",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "TStormOnlineDecoderDPIPid",
+        "type": "String",
+        "description": "TSTORM_ONL_DEC_DPI_PID.",
+        "default": "220"
+      },
+      {
+        "name": "TStormOnlineDecoderAudioPid",
+        "type": "String",
+        "description": "TSTORM_ONL_DEC_AUD_PID.",
+        "default": "210"
+      },
+      {
+        "name": "TStormOnlineDecoderVideoPid",
+        "type": "String",
+        "description": "TSTORM_ONL_DEC_VID_PID.",
+        "default": "208"
+      },
+      {
+        "name": "TStormOnlineDecoderPCRPid",
+        "type": "String",
+        "description": "TSTORM_ONL_DEC_PCR_PID.",
+        "default": "208"
+      },
+      {
+        "name": "TStormOnlineDecoderDATPid",
+        "type": "String",
+        "description": "TSTORM_ONL_DEC_DAT_PID.",
+        "default": "1561"
+      },
+      {
+        "name": "TStormDfltBKGVideoSrc",
+        "type": "String",
+        "description": "TSTORM_DFLT_BKG_VID_SRC.",
+        "default": "2"
+      },
+      {
+        "name": "UdpIn",
+        "type": "String",
+        "description": "UDP_IN, in the form 'udp:[ip address]:port'."
+      },
+      {
+        "name": "BoardIpType",
+        "type": "String",
+        "description": "BRD_IP_TYPE, either 'static' or 'dynamic'."
+      },
+      {
+        "name": "BoardIpAddress",
+        "type": "String",
+        "description": "BRD_IP_ADDR, in the form of ip."
+      },
+      {
+        "name": "BoardIpMask",
+        "type": "String",
+        "description": "BRD_IP_MASK, in the form of ip."
+      },
+      {
+        "name": "BoardIpBroadcast",
+        "type": "String",
+        "description": "BRD_IP_BROADCAST, in the form of ip."
+      },
+      {
+        "name": "BoardIpGateway",
+        "type": "String",
+        "description": "BRD_IP_GATEWAY, in the form of ip."
+      },
+      {
+        "name": "UdpSrcAddress",
+        "type": "String",
+        "description": "UDP_SRC_ADDR, in the form of ip."
+      },
+      {
+        "name": "BoardType",
+        "type": "String",
+        "description": "BOARD_TYPE."
+      }
+    ]
+  },
+  {
+    "name": "Set Pipeline Encoder Config",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Sends config values from a file to configure Encoder.",
+    "workRequests": [
+      {
+        "name": "setPipelineEncoderConfig",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Pipeline Decoder Config",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Sends config values from a file to configure Decoder.",
+    "workRequests": [
+      {
+        "name": "setPipelineDecoderConfig",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Pipeline Encoder Parameters",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Sends config values to configure Encoder.",
+    "workRequests": [
+      {
+        "name": "setPipelineEncoderParameters",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "DolbyCert",
+        "type": "String",
+        "description": "Certified Dolby."
+      },
+      {
+        "name": "EncOutPgmHd",
+        "type": "String",
+        "description": "HD Program number."
+      },
+      {
+        "name": "EncOutPgm",
+        "type": "String",
+        "description": "SD Program number."
+      },
+      {
+        "name": "EncOutAudPidHd",
+        "type": "String",
+        "description": "HD Audio PID."
+      },
+      {
+        "name": "EncOutVidPidHd",
+        "type": "String",
+        "description": "HD Video PID."
+      },
+      {
+        "name": "EncOutVidBpsHd",
+        "type": "String",
+        "description": "HD Encoder ES bps."
+      },
+      {
+        "name": "EncOutVidBps",
+        "type": "String",
+        "description": "SD Encoder ES bps."
+      },
+      {
+        "name": "VideoFmt",
+        "type": "String",
+        "description": "Video Format Option."
+      },
+      {
+        "name": "UdpOut",
+        "type": "String",
+        "description": "Encoder output, in the form of 'udp:[ip address]:port'."
+      },
+      {
+        "name": "PipelineEncoderTTL",
+        "type": "String",
+        "description": "Encoder multicast output mc-ttl.",
+        "default": "16"
+      },
+      {
+        "name": "PipelineEncoderTSRate",
+        "type": "String",
+        "description": "Encoder output total bits/sec, valid range: 3.0 to 9.0 MBps.",
+        "default": "4500000"
+      },
+      {
+        "name": "PipelineEncoderAudPid",
+        "type": "String",
+        "description": "Encoder output audio PID.",
+        "default": "33"
+      },
+      {
+        "name": "PipelineEncoderVidPid",
+        "type": "String",
+        "description": "Encoder output video PID.",
+        "default": "32"
+      },
+      {
+        "name": "PipelineEncoderPmtPid",
+        "type": "String",
+        "description": "Encoder output PMT PID.",
+        "default": "31"
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Pipeline Decoder Parameters",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Sends config values to configure Decoder.",
+    "workRequests": [
+      {
+        "name": "setPipelineDecoderParameters",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "AnfNielsenSid",
+        "type": "String",
+        "description": "Nielsen SID for ANF (SD/PC,<sid>,<check>)"
+      },
+      {
+        "name": "NielsenSidHd",
+        "type": "String",
+        "description": "HD Nielsen SID (SD/PC,<sid>,<check>)"
+      },
+      {
+        "name": "DpiDur",
+        "type": "String",
+        "description": "DPI default duration (secs)"
+      },
+      {
+        "name": "DpiOpts",
+        "type": "String",
+        "description": "DPI options."
+      },
+      {
+        "name": "H264",
+        "type": "String",
+        "description": "Input is h.264 (1 for h.264, 0 for MPEG)"
+      },
+      {
+        "name": "UdpSrcAddress",
+        "type": "String",
+        "description": "Broadcast input source IP, in the form of IP address."
+      },
+      {
+        "name": "UdpIn",
+        "type": "String",
+        "description": "Broadcast input, in the form of 'udp:[ip address]:port'."
+      },
+      {
+        "name": "GpiPid",
+        "type": "String",
+        "description": "DPI PID for GPI, this PID is selected from the DPI PID list."
+      },
+      {
+        "name": "EnableCompositeOut",
+        "type": "String",
+        "description": "Enable output to Cirrus, 1=Enable.",
+        "default": "1"
+      },
+      {
+        "name": "DpiPidList",
+        "type": "String",
+        "description": "DPI PID list, contains 0 to 8 PIDs, separated by colons, e.g. '50:51:52:220:221:260:261:262'."
+      },
+      {
+        "name": "DefaultNielsenSid",
+        "type": "String",
+        "description": "Default Nielsen SID."
+      },
+      {
+        "name": "DefaultNielsenMode",
+        "type": "String",
+        "description": "Default Nielsen Mode.",
+        "default": "3"
+      },
+      {
+        "name": "EnableNielsenSupport",
+        "type": "String",
+        "description": "Enable Nielsen Support.",
+        "default": "0"
+      },
+      {
+        "name": "PipelineDecoderDATPid",
+        "type": "String",
+        "description": "TWC UDP data PID, -1 to disable.",
+        "default": "1561"
+      },
+      {
+        "name": "PipelineDecoderAudioPid",
+        "type": "String",
+        "description": "Decoder input audio PID.",
+        "default": "0"
+      },
+      {
+        "name": "PipelineDecoderVideoPid",
+        "type": "String",
+        "description": "Decoder input video PID.",
+        "default": "0"
+      },
+      {
+        "name": "PipelineDecoderProgramNumber",
+        "type": "String",
+        "description": "MPEG program number, valid range: 1 to 255."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Ad Decision Data",
+    "category": "General",
+    "security": 1,
+    "summary": "Stores Ad Decision Data.",
+    "workRequests": [
+      {
+        "name": "setAdDecisionData",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Software Decoder Configuration",
+    "category": "General",
+    "security": 1,
+    "summary": "Set software decoder configuration settings using a file.",
+    "workRequests": [
+      {
+        "name": "setSWDecoderConfig",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Configure IRD",
+    "category": "General",
+    "security": 1,
+    "summary": "Configure the IRD.",
+    "workRequests": [
+      {
+        "name": "configureIRD",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "File to use.",
+        "options": [
+          {
+            "text": "Certify I1 DSR",
+            "value": ".\\IRD\\CertifyI1Dsr.bat"
+          },
+          {
+            "text": "Certify I2HD DSR",
+            "value": ".\\IRD\\CertifyI2HDDsr.bat"
+          },
+          {
+            "text": "Certify I2HD Drop-In DSR",
+            "value": ".\\IRD\\CertifyI2HDDsrDropIn.bat"
+          },
+          {
+            "text": "Certify I2JR DSR",
+            "value": ".\\IRD\\CertifyI2JrDsr.bat"
+          },
+          {
+            "text": "Certify I2XD DSR",
+            "value": ".\\IRD\\CertifyI2XDDsr.bat"
+          },
+          {
+            "text": "Run 4410MD Installer",
+            "value": ".\\IRD\\Run4410MDInstaller.bat"
+          },
+          {
+            "text": "Run I1 Installer",
+            "value": ".\\IRD\\RunI1Installer.bat"
+          },
+          {
+            "text": "RunI2AMC11Installer",
+            "value": ".\\IRD\\RunI2AMC11Installer.bat"
+          },
+          {
+            "text": "Run I2HD Drop-In Installer",
+            "value": ".\\IRD\\RunI2HDDropInInstaller.bat"
+          },
+          {
+            "text": "Run I2HD Installer",
+            "value": ".\\IRD\\RunI2HDInstaller.bat"
+          },
+          {
+            "text": "Run I2JR Installer",
+            "value": ".\\IRD\\RunI2JrInstaller.bat"
+          },
+          {
+            "text": "RunI2XDInstaller",
+            "value": ".\\IRD\\RunI2XDInstaller.bat"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Clean Alternative Volatile Directory",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes old files from the alternative volatile directory (D drive)",
+    "workRequests": [
+      {
+        "name": "cleanUpAltVolatileJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean Events",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes old files from the Events directory.",
+    "workRequests": [
+      {
+        "name": "cleanUpEventsJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean Derived Image Cuts",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes old image cuts from the Data/ImageCuts directory.",
+    "workRequests": [
+      {
+        "name": "cleanUpImageCutsJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean Logs",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes old files from the logs directory.",
+    "workRequests": [
+      {
+        "name": "cleanUpLogsJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean Movie Directory",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes old files from the movies directory (D:/TWC/I2/Movies)",
+    "workRequests": [
+      {
+        "name": "cleanUpMoviesFolderJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean Viz NoConsole Logs",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes old files from the viz logs directory.",
+    "workRequests": [
+      {
+        "name": "cleanUpNoConsoleLogsJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean Viz Runtime Scenes",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes all of the temporary .peak files in the _runtime directories.",
+    "workRequests": [
+      {
+        "name": "cleanUpVizRuntimeScenesJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean Vocal Clips",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes old files from the Volatile/VocalClips directory.",
+    "workRequests": [
+      {
+        "name": "cleanUpVocalClipsJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean Volatile",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes old files from the volatile directory.",
+    "workRequests": [
+      {
+        "name": "cleanUpVolatileJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean InvalidStarBundles",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes old files from the InvalidStarBundles directory.",
+    "workRequests": [
+      {
+        "name": "cleanUpInvalidStarBundlesJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clear Data",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Deletes all files in the Data directory tree.",
+    "workRequests": [
+      {
+        "name": "clearData",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clear Images",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Deletes all files in the Data/Image folder that are older than 1 day.",
+    "workRequests": [
+      {
+        "name": "clearOrigImages",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Clean DAL",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes expired entries from the Data Access Layer.",
+    "workRequests": [
+      {
+        "name": "cleanDALJob",
+        "queue": "Background"
+      }
+    ],
+    "params": [
+      {
+        "name": "RecordType",
+        "type": "String",
+        "description": "Only delete this record type. Leave empty for all records."
+      }
+    ]
+  },
+  {
+    "name": "Clear Catalog",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Deletes all files in a catalog directory tree.",
+    "workRequests": [
+      {
+        "name": "clearCatalog",
+        "queue": "Background"
+      }
+    ],
+    "params": [
+      {
+        "name": "Catalog",
+        "type": "String",
+        "description": "The Catalog name."
+      }
+    ]
+  },
+  {
+    "name": "Get Installed Products",
+    "category": "General",
+    "security": 0,
+    "summary": "Gets products from the System\\Upgrades\\Catalogs.",
+    "workRequests": [
+      {
+        "name": "getInstalledProducts",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Cancel Upgrade",
+    "category": "Install",
+    "security": 0,
+    "summary": "Removes a stored or staged new release.",
+    "workRequests": [
+      {
+        "name": "cancelUpgrade",
+        "queue": "Admin"
+      }
+    ],
+    "params": [
+      {
+        "name": "ReleaseName",
+        "type": "String",
+        "description": "Release to cancel."
+      }
+    ]
+  },
+  {
+    "name": "Display Upgrades",
+    "category": "Install",
+    "security": 1,
+    "summary": "Displays a list of pending upgrades.",
+    "workRequests": [
+      {
+        "name": "displayUpgrades",
+        "queue": "Status"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Store Upgrade",
+    "category": "Install",
+    "security": 0,
+    "summary": "Puts the upgrade file to Managed\\System\\Upgrades\\Pending directory.",
+    "workRequests": [
+      {
+        "name": "storeUpgrade",
+        "queue": "Admin"
+      }
+    ],
+    "params": [
+      {
+        "name": "ReleaseName",
+        "type": "String",
+        "description": "New filename to store as."
+      },
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path to filename to store."
+      }
+    ]
+  },
+  {
+    "name": "Stage Upgrade",
+    "category": "Install",
+    "security": 0,
+    "summary": "Stages new release.",
+    "workRequests": [
+      {
+        "name": "stageUpgrade",
+        "queue": "Admin"
+      }
+    ],
+    "params": [
+      {
+        "name": "InstallImmediately",
+        "type": "Boolean",
+        "description": "Install Immediately?"
+      },
+      {
+        "name": "ReleaseName",
+        "type": "String",
+        "description": "Release to stage."
+      }
+    ]
+  },
+  {
+    "name": "Install Upgrades",
+    "category": "Install",
+    "security": 1,
+    "summary": "Installs new releases.",
+    "workRequests": [
+      {
+        "name": "installUpgrades",
+        "queue": "Admin"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Provision Headend",
+    "category": "General",
+    "security": 1,
+    "summary": "Retrieves files from iBoss that are specific to this headend.",
+    "workRequests": [
+      {
+        "name": "provisionHeadend",
+        "queue": "Background"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path to output file name."
+      },
+      {
+        "name": "HeadendId",
+        "type": "String",
+        "description": ""
+      }
+    ]
+  },
+  {
+    "name": "Send Reply to IBoss",
+    "category": "General",
+    "security": 1,
+    "summary": "Sends a command reply back to IBoss.",
+    "workRequests": [
+      {
+        "name": "replyToIBoss",
+        "queue": "Background"
+      }
+    ],
+    "params": [
+      {
+        "name": "Response",
+        "type": "String",
+        "description": "Response Document."
+      },
+      {
+        "name": "Success",
+        "type": "Boolean",
+        "description": "Success or failure of the action."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Change Headend",
+    "category": "General",
+    "security": 1,
+    "summary": "Changes headend to new value, validating that the current headend is equal to OldHeadendId.",
+    "workRequests": [
+      {
+        "name": "changeHeadendId",
+        "queue": "Background"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path to filename containing old and new headend id's."
+      }
+    ]
+  },
+  {
+    "name": "Store OCM Movie",
+    "category": "Data",
+    "security": 0,
+    "summary": "Stores OCM movie file to specified location and updates datastore.",
+    "workRequests": [
+      {
+        "name": "storeOCMMovieFile",
+        "queue": "RoutineImage"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path to the volatile file to process."
+      },
+      {
+        "name": "FileName",
+        "type": "String",
+        "description": "Target file name after processing and renaming."
+      },
+      {
+        "name": "Location",
+        "type": "String",
+        "description": "Absolute path where the file is to be stored."
+      }
+    ]
+  },
+  {
+    "name": "Store Image",
+    "category": "Data",
+    "security": 0,
+    "summary": "Cuts and stores an image.",
+    "workRequests": [
+      {
+        "name": "storePriorityImage",
+        "queue": "HighPriorityImage"
+      },
+      {
+        "name": "storeImage",
+        "queue": "RoutineImage"
+      }
+    ],
+    "params": [
+      {
+        "name": "FileExtension",
+        "type": "String",
+        "description": "File extension: .tiff, .tif or .bfg."
+      },
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path to the filename."
+      },
+      {
+        "name": "IssueTime",
+        "type": "String",
+        "description": "Issue time in format: MM/dd/yyyy HH:mm:ss."
+      },
+      {
+        "name": "Location",
+        "type": "String",
+        "description": "Location: US, PR, HI or AK."
+      },
+      {
+        "name": "ImageType",
+        "type": "String",
+        "description": "Image type, such as Radar or Map."
+      }
+    ]
+  },
+  {
+    "name": "Get Data Record",
+    "category": "Data",
+    "security": 1,
+    "summary": "Retrieve a record from the Data Access Layer.",
+    "workRequests": [
+      {
+        "name": "getData",
+        "queue": "Status"
+      }
+    ],
+    "params": [
+      {
+        "name": "Key",
+        "type": "String",
+        "description": "The record's key."
+      },
+      {
+        "name": "RecordType",
+        "type": "String",
+        "description": "The record type to retrieve."
+      }
+    ]
+  },
+  {
+    "name": "Get Data Keys",
+    "category": "Data",
+    "security": 1,
+    "summary": "Retrieve an Xml document listing all the keys for a particular DataRecord type.",
+    "workRequests": [
+      {
+        "name": "getDataKeys",
+        "queue": "Status"
+      }
+    ],
+    "params": [
+      {
+        "name": "RecordType",
+        "type": "String",
+        "description": "The record type to retrieve."
+      }
+    ]
+  },
+  {
+    "name": "Get Data Types",
+    "category": "Data",
+    "security": 1,
+    "summary": "Retrieve an Xml document listing all the DataRecord and DataView types in DAL.",
+    "workRequests": [
+      {
+        "name": "getDataTypes",
+        "queue": "Status"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Change User Password",
+    "category": "General",
+    "security": 0,
+    "summary": "Changes user's password to a new value.",
+    "workRequests": [
+      {
+        "name": "changePassword",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path to filename containing passwords."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Initiate BackChannel Information FTP",
+    "category": "General",
+    "security": 1,
+    "summary": "Tries to send accumulated backchannel files using ftp, retries until configurable max is reached.",
+    "workRequests": [
+      {
+        "name": "ftpBackChannelFile",
+        "queue": "BackChannel"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Zip BackChannelInfo",
+    "category": "General",
+    "security": 0,
+    "summary": "Zips the back channel information into one ZIP file.",
+    "workRequests": [
+      {
+        "name": "zipBackChannelInfo",
+        "queue": "BackChannel"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Get System Event Log",
+    "category": "Status",
+    "security": 0,
+    "summary": "Gets entries from system's EventLog.",
+    "workRequests": [
+      {
+        "name": "getSystemEventLog",
+        "queue": "Status"
+      }
+    ],
+    "params": [
+      {
+        "name": "EventLogDate",
+        "type": "DateTime",
+        "description": "EventLog date as (MM/dd/yyyy)."
+      },
+      {
+        "name": "EventLogType",
+        "type": "String",
+        "description": "EventLog type."
+      }
+    ]
+  },
+  {
+    "name": "Get System Status",
+    "category": "Status",
+    "security": 1,
+    "summary": "Gets various system hardware and software information through a series of python scripts.",
+    "workRequests": [
+      {
+        "name": "getSystemStatus",
+        "queue": "Status"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Get Encoder and Decoder Health",
+    "category": "Status",
+    "security": 1,
+    "summary": "Gets health of the encoder and decoder through a series of python scripts.",
+    "workRequests": [
+      {
+        "name": "getEncoderDecoderHealth",
+        "queue": "Status"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Get BIOS Info",
+    "category": "General",
+    "security": 2,
+    "summary": "Returns information about BIOS installed on the Star.",
+    "workRequests": [
+      {
+        "name": "getBiosInfo",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Sync StarBundle Versions",
+    "category": "Data",
+    "security": 1,
+    "summary": "Sync StarBundleVersion(s) with what's on disk.",
+    "workRequests": [
+      {
+        "name": "syncStarBundleVersions",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Retrieve BackChannel NIC Properties",
+    "category": "General",
+    "security": 1,
+    "summary": "Get BackChannel NIC TCP/IP Properties.",
+    "workRequests": [
+      {
+        "name": "getBackChannelNicProperties",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Retrieve TS_In NIC Properties",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Get TS_In NIC TCP/IP Properties.",
+    "workRequests": [
+      {
+        "name": "getTsInNicProperties",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Retrieve TS_Out NIC Properties",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Get TS_Out NIC TCP/IP Properties.",
+    "workRequests": [
+      {
+        "name": "getTsOutNicProperties",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Retrieve Alternate_TS_Out NIC Properties",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Get Alternate_TS_Out NIC TCP/IP Properties.",
+    "workRequests": [
+      {
+        "name": "getAlternateTsOutNicProperties",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Retrieve All NICs Properties",
+    "category": "General",
+    "security": 1,
+    "summary": "Get All NICs TCP/IP Properties.",
+    "workRequests": [
+      {
+        "name": "getAllNicsPropertiesJob",
+        "queue": "Background"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Set BackChannel NIC Properties",
+    "category": "General",
+    "security": 1,
+    "summary": "Set BackChannel NIC TCP/IP Properties. If you leave IP address empty, it will be set to DHCP.",
+    "workRequests": [
+      {
+        "name": "setBackChannelNicProperties",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "Dns2",
+        "type": "String",
+        "description": "Backchannel DNS 2 (Alternate Dns)."
+      },
+      {
+        "name": "Dns1",
+        "type": "String",
+        "description": "Backchannel DNS 1 (Preferred Dns)."
+      },
+      {
+        "name": "Gateway",
+        "type": "String",
+        "description": "Backchannel Gateway."
+      },
+      {
+        "name": "Netmask",
+        "type": "String",
+        "description": "Backchannel Netmask."
+      },
+      {
+        "name": "IpAddress",
+        "type": "String",
+        "description": "Backchannel IP Address."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set TS_In NIC Properties",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Set TS_In NIC TCP/IP Properties. If you leave IP address empty, it will be set to DHCP.",
+    "workRequests": [
+      {
+        "name": "setTsInNicProperties",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "Dns2",
+        "type": "String",
+        "description": "TS_In DNS 2 (Alternate Dns)."
+      },
+      {
+        "name": "Dns1",
+        "type": "String",
+        "description": "TS_In DNS 1 (Preferred Dns)."
+      },
+      {
+        "name": "Gateway",
+        "type": "String",
+        "description": "TS_In Gateway."
+      },
+      {
+        "name": "Netmask",
+        "type": "String",
+        "description": "TS_In Netmask."
+      },
+      {
+        "name": "IpAddress",
+        "type": "String",
+        "description": "TS_In IP Address."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set TS_Out NIC Properties",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Set TS_Out NIC TCP/IP Properties. If you leave IP address empty, it will be set to DHCP.",
+    "workRequests": [
+      {
+        "name": "setTsOutNicProperties",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "Dns2",
+        "type": "String",
+        "description": "TS_Out DNS 2 (Alternate Dns)."
+      },
+      {
+        "name": "Dns1",
+        "type": "String",
+        "description": "TS_Out DNS 1 (Preferred Dns)."
+      },
+      {
+        "name": "Gateway",
+        "type": "String",
+        "description": "TS_Out Gateway."
+      },
+      {
+        "name": "Netmask",
+        "type": "String",
+        "description": "TS_Out Netmask."
+      },
+      {
+        "name": "IpAddress",
+        "type": "String",
+        "description": "TS_Out IP Address."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Alternate_TS_Out NIC Properties",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Set Alternate_TS_Out NIC TCP/IP Properties. If you leave IP address empty, it will be set to DHCP.",
+    "workRequests": [
+      {
+        "name": "setAlternateTsOutNicProperties",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "RunSSHServer",
+        "type": "String",
+        "description": "Run SSH server, 0=Disable, 1=Enable.",
+        "default": "0"
+      },
+      {
+        "name": "Dns2",
+        "type": "String",
+        "description": "Alternate_TS_Out DNS 2 (Alternate Dns)."
+      },
+      {
+        "name": "Dns1",
+        "type": "String",
+        "description": "Alternate_TS_Out DNS 1 (Preferred Dns)."
+      },
+      {
+        "name": "Gateway",
+        "type": "String",
+        "description": "Alternate_TS_Out Gateway."
+      },
+      {
+        "name": "Netmask",
+        "type": "String",
+        "description": "Alternate_TS_Out Netmask."
+      },
+      {
+        "name": "IpAddress",
+        "type": "String",
+        "description": "Alternate_TS_Out IP Address."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set BackChannel NIC",
+    "category": "General",
+    "security": 1,
+    "summary": "Set BackChannel NIC TCP/IP Properties using a configuration file. If you leave IP address empty, it will be set to DHCP.",
+    "workRequests": [
+      {
+        "name": "setBackChannelNic",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set TS_In NIC",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Set TS_In NIC TCP/IP Properties using a configuration file. If you leave IP address empty, it will be set to DHCP.",
+    "workRequests": [
+      {
+        "name": "setTsInNic",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set TS_Out NIC",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Set TS_Out NIC TCP/IP Properties using a configuration file. If you leave IP address empty, it will be set to DHCP.",
+    "workRequests": [
+      {
+        "name": "setTsOutNic",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Alternate_TS_Out NIC",
+    "category": "I2 JR Configuration",
+    "security": 1,
+    "summary": "Set Alternate_TS_Out NIC TCP/IP Properties using a configuration file. If you leave IP address empty, it will be set to DHCP.",
+    "workRequests": [
+      {
+        "name": "setAlternateTsOutNic",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Set Utility NIC",
+    "category": "I2 HD Configuration",
+    "security": 1,
+    "summary": "Set Utility NIC TCP/IP Properties using a configuration file. If you leave IP address empty, it will be set to DHCP.",
+    "workRequests": [
+      {
+        "name": "setUtilityNic",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      },
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Headline Job",
+    "category": "General",
+    "security": 0,
+    "summary": "Get, sort and store bulletin headlines.",
+    "workRequests": [
+      {
+        "name": "headlineJob",
+        "queue": "HighPriorityData"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Heartbeat",
+    "category": "General",
+    "security": 0,
+    "summary": "Runs the heartbeat command with the supplied parameters.",
+    "workRequests": [
+      {
+        "name": "heartbeat",
+        "queue": "Heartbeat"
+      }
+    ],
+    "params": [
+      {
+        "name": "Time",
+        "type": "String",
+        "description": "Host Time."
+      }
+    ]
+  },
+  {
+    "name": "Store Data",
+    "category": "Data",
+    "security": 0,
+    "summary": "Stores Xml data into the DataAccess layer.",
+    "workRequests": [
+      {
+        "name": "storeData",
+        "queue": "RoutineData"
+      },
+      {
+        "name": "storePriorityData",
+        "queue": "HighPriorityData"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path of the file to process."
+      }
+    ]
+  },
+  {
+    "name": "Apply StarBundle",
+    "category": "Data",
+    "security": 0,
+    "summary": "Apply pending StarBundles if the time has come.",
+    "workRequests": [
+      {
+        "name": "applyStarBundle",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Stage StarBundle",
+    "category": "Data",
+    "security": 0,
+    "summary": "Stage a StarBundle to be applied.",
+    "workRequests": [
+      {
+        "name": "stageStarBundle",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Path to filename to store."
+      }
+    ]
+  },
+  {
+    "name": "Clear StarBundle",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Removes all entries from [Type]Version.xml file and sets it back to empty Versions.",
+    "workRequests": [
+      {
+        "name": "clearStarBundle",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": [
+      {
+        "name": "BundleType",
+        "type": "String",
+        "description": "Type of the bundle (Changeset or Managed)."
+      }
+    ]
+  },
+  {
+    "name": "Bootstrap StarBundle",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Overrides the managed StarBundleDescriptor with an empty one that only has the baseDir property set.",
+    "workRequests": [
+      {
+        "name": "bootstrapStarBundle",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": [
+      {
+        "name": "HeadendId",
+        "type": "String",
+        "description": "Id of this headend."
+      }
+    ]
+  },
+  {
+    "name": "Bootstrap StarFlags",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Overrides the managed StarFlags file with one that has only the passed in flags.",
+    "workRequests": [
+      {
+        "name": "bootstrapStarFlags",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": [
+      {
+        "name": "Flag",
+        "type": "String",
+        "description": "Flag to put on this box."
+      }
+    ]
+  },
+  {
+    "name": "Reset All StarBundle Versions",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Reset the StarBundle Versions for all files in the specified catalog type.",
+    "workRequests": [
+      {
+        "name": "resetAllStarBundleVersions",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": [
+      {
+        "name": "BType",
+        "type": "String",
+        "description": "StarBundle Type."
+      }
+    ]
+  },
+  {
+    "name": "Reset StarBundle Versions",
+    "category": "Cleanup",
+    "security": 0,
+    "summary": "Resets specific entries from [Type]Version.xml as specified in the reset XML file.",
+    "workRequests": [
+      {
+        "name": "resetStarBundleVersions",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": [
+      {
+        "name": "File",
+        "type": "String",
+        "description": "Reset file."
+      }
+    ]
+  },
+  {
+    "name": "Get Bundle Versions",
+    "category": "General",
+    "security": 2,
+    "summary": "Returns info about Managed and ChangeSet StarBundle versions.",
+    "workRequests": [
+      {
+        "name": "getBundleVersions",
+        "queue": "Command"
+      }
+    ],
+    "params": [
+      {
+        "name": "CommandId",
+        "type": "String",
+        "description": "IBOSS command ID."
+      }
+    ]
+  },
+  {
+    "name": "Fix Version Files",
+    "category": "Status",
+    "security": 0,
+    "summary": "Removes corrupted version files so that this client can continue receiving starbundles.",
+    "workRequests": [
+      {
+        "name": "fixVersionFileJob",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": []
+  },
+  {
+    "name": "Change TimeZone and Send Notification",
+    "category": "General",
+    "security": 0,
+    "summary": "Changes TimeZone and sends notification of TimeZone change. Restart the processes managed by the I2 Service.",
+    "workRequests": [
+      {
+        "name": "changeTimeZone",
+        "queue": "StarBundle"
+      }
+    ],
+    "params": [
+      {
+        "name": "TimeZoneString",
+        "type": "String",
+        "description": "New TimeZone value."
+      }
+    ]
+  },
+  {
+    "name": "Update Image Sequences",
+    "category": "General",
+    "security": 0,
+    "summary": "Remakes any image sequences needed.",
+    "workRequests": [
+      {
+        "name": "makeImageSequence",
+        "queue": "RoutineImage"
+      }
+    ],
+    "params": [
+      {
+        "name": "ImageType",
+        "type": "String",
+        "description": "Type of image sequence. For example: Radar.US, or Radar.PR (Optional)"
+      }
+    ]
+  }
+]

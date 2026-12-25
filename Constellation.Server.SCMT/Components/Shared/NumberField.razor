@@ -1,0 +1,38 @@
+@using System.Linq.Expressions
+<div class="col-md-3">
+    <label class="form-label" for="@id">@Label</label>
+    <InputNumber id="@id" class="form-control" Value="Value" ValueChanged="ValueChanged" ValueExpression="For"/>
+    <ValidationMessage For="For"/>
+</div>
+
+@code {
+
+    private readonly string id = $"field-{Guid.NewGuid():N}";
+
+    /// <summary>
+    ///     The label above the input.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>
+    ///     The current number.
+    /// </summary>
+    [Parameter]
+    public int Value { get; set; }
+
+    /// <summary>
+    ///     The callback raised when the number changes.
+    /// </summary>
+    [Parameter]
+    public EventCallback<int> ValueChanged { get; set; }
+
+    /// <summary>
+    ///     The expression that identifies the bound field for validation.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public Expression<Func<int>> For { get; set; } = null!;
+
+}

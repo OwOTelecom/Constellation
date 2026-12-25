@@ -1,0 +1,47 @@
+﻿@inherits LayoutComponentBase
+
+<div class="hn-page">
+    <div class="hn-topbar">
+        <a class="hn-brand" href="" aria-label="Home"><span class="hn-wordmark">scmt</span></a>
+        <AuthorizeView>
+            <span class="hn-welcome">
+                Welcome, <span class="fw-bold">@Formatting.Capitalize(context.User.Identity?.Name!)</span>
+            </span>
+            <form action="logout" method="post">
+                <AntiforgeryToken/>
+                <button type="submit" class="hn-logout">Log Out</button>
+            </form>
+        </AuthorizeView>
+        <a class="hn-logo" href="" aria-label="The Weather Channel, Home">
+            <img src="img/twc.svg" alt="" width="48" height="48"/>
+            <span class="hn-reg" aria-hidden="true">&reg;</span>
+        </a>
+    </div>
+
+    <div class="hn-navwrap">
+        <NavMenu/>
+        <div class="hn-pagebar">
+            <SectionOutlet SectionName="@PageHeader.SectionName"/>
+        </div>
+    </div>
+
+    <div class="row g-4 hn-body">
+        <aside class="col-lg-3">
+            <StarList/>
+        </aside>
+
+        <main class="col-lg-9 d-flex flex-column gap-3">
+            @Body
+        </main>
+    </div>
+
+    <SiteFooter/>
+</div>
+
+<ConfirmDialog/>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

@@ -1,0 +1,23 @@
+@page "/Error"
+@using System.Diagnostics
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+
+<PageHeader Title="Error"/>
+
+<Card Title="Something Went Wrong">
+    An error occurred while processing your request.
+    @if (!string.IsNullOrEmpty(RequestId))
+    {
+        <p class="mb-0 mt-2"><strong>Request ID:</strong> <code>@RequestId</code></p>
+    }
+</Card>
+
+@code {
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId => Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+
+}

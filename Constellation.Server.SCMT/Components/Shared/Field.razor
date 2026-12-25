@@ -1,0 +1,27 @@
+<label class="@Class d-block">
+    <span class="form-label d-block">@Label</span>
+    @ChildContent
+</label>
+
+@code {
+
+    /// <summary>
+    ///     The label above the input.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>
+    ///     The CSS classes of the wrapper, a three-column width by default.
+    /// </summary>
+    [Parameter]
+    public string Class { get; set; } = "col-md-3";
+
+    /// <summary>
+    ///     The labelled input.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+}

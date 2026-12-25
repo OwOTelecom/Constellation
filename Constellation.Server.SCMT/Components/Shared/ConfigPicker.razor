@@ -1,0 +1,183 @@
+@inject ConfigService ConfigService
+
+<div class="position-relative">
+    <input id="@Id" class="form-control" autocomplete="off" spellcheck="false" placeholder="@Placeholder"
+           disabled="@Disabled" value="@text"
+           @oninput="OnInputAsync" @onfocus="OpenAsync" @onblur="CloseAsync" @onkeydown="OnKeyDownAsync"
+           onkeypress="return event.key !== 'Enter'"/>
+    @if (open)
+    {
+        <div class="dropdown-menu show w-100 hn-picker-menu">
+            @if (AllowNone)
+            {
+                <button type="button" class="dropdown-item text-body-secondary @(active == -1
+                                                                                   ? "active"
+                                                                                   : null)"
+                        @onmousedown="() => SelectAsync(null)">None
+                </button>
+            }
+            @for (int i = 0; i < results.Count; i++)
+            {
+                ConfigSummary result = results[i];
+                <button type="button"
+                        class="dropdown-item d-flex align-items-start gap-2 @(active == i
+                                                                                ? "active"
+                                                                                : null)"
+                        @onmousedown="() => SelectAsync(result)">
+                    <IdBadge Id="@result.Id" Class="mt-1"/>
+                    <span class="hn-picker-text">
+                        <span class="d-block">@(result.Name.Length > 0
+                                ? result.Name
+                                : "(no MachineProductCfg)")</span>
+                        @if (Location(result) is { Length: > 0 } location)
+                        {
+                            <small class="d-block opacity-75">@location</small>
+                        }
+                    </span>
+                </button>
+            }
+            @if (results.Count == 0)
+            {
+                <div class="dropdown-item-text small text-body-secondary">No configs match.</div>
+            }
+            else if (total > results.Count)
+            {
+                <div class="dropdown-item-text small text-body-secondary">
+                    @(total - results.Count) more... keep typing to narrow search
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+
+    private bool open, touched;
+    private IReadOnlyList<ConfigSummary> results = [];
+    private string? shownValue, text, query;
+    private int total, active, version;
+
+    /// <summary>
+    ///     The HTML ID of the input.
+    /// </summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>
+    ///     The selected headend ID, or <see langword="null" /> for none.
+    /// </summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>
+    ///     The callback raised when the user selects a config or none.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>
+    ///     Whether the user can clear the selection.
+    /// </summary>
+    [Parameter]
+    public bool AllowNone { get; set; }
+
+    /// <summary>
+    ///     Whether to offer only configs with an AffiliateAds file.
+    /// </summary>
+    [Parameter]
+    public bool AffiliateAdsOnly { get; set; }
+
+    /// <summary>
+    ///     Whether the input is disabled.
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    ///     The text shown while the input is empty.
+    /// </summary>
+    [Parameter]
+    public string Placeholder { get; set; } = "Search by ID, name, city, state or MSO…";
+
+    private int First => AllowNone
+        ? -1
+        : 0;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Value == shownValue && text is not null) return;
+
+        shownValue = Value;
+        text       = await DisplayAsync(Value);
+    }
+
+    private async Task CloseAsync()
+    {
+        (open, version) = (false, version + 1);
+        text            = await DisplayAsync(shownValue);
+    }
+
+    private Task CommitAsync() => active >= 0 && active < results.Count
+        ? SelectAsync(results[active])
+        : AllowNone
+            ? SelectAsync(null)
+            : CloseAsync();
+
+    private async Task<string> DisplayAsync(string? id) => id is null or ""
+        ? ""
+        : (await ConfigService.GetSummaryAsync(id))?.ToString() ?? id;
+
+    private async Task OnInputAsync(ChangeEventArgs e)
+    {
+        text    = query = e.Value?.ToString();
+        touched = true;
+        await SearchAsync();
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (!open) return;
+
+        switch (e.Key)
+        {
+            case "ArrowDown": (active, touched) = (Math.Min(active + 1, results.Count - 1), true); break;
+            case "ArrowUp": (active, touched)   = (Math.Max(active - 1, First), true); break;
+            case "Enter":
+            case "Tab" when touched: await CommitAsync(); break;
+            case "Escape": await CloseAsync(); break;
+        }
+    }
+
+    private Task OpenAsync()
+    {
+        (query, touched) = (null, false);
+        return SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        int mine = ++version;
+        ConfigPage page = await ConfigService.SearchAsync(query, 0, 10, AffiliateAdsOnly);
+        if (mine != version) return;
+
+        (results, total, active, open) = (page.Items, page.Total, First, true);
+    }
+
+    private async Task SelectAsync(ConfigSummary? summary)
+    {
+        (open, version) = (false, version + 1);
+        shownValue      = summary?.Id;
+        text            = summary?.ToString() ?? "";
+        await ValueChanged.InvokeAsync(summary?.Id);
+    }
+
+    private static string Location(ConfigSummary s) => (s.City, s.State) switch
+    {
+        ("", "") => "",
+        (var city, "") => city,
+        ("", var state) => state,
+        var (city, state) => $"{city}, {state}",
+    };
+
+}

@@ -1,0 +1,278 @@
+@page "/users"
+@attribute [Authorize(Roles = ScmtAuth.Administrator)]
+@inherits StatusComponentBase
+@implements IDisposable
+@inject UserService UserService
+@inject StarService Stars
+@inject ConfirmService Confirm
+
+<PageHeader Title="Users"/>
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+
+<Card Title="All Users" Flush>
+    <table class="table align-middle mb-0">
+        <thead>
+        <tr>
+            <th>Username</th>
+            <th>Status</th>
+            <th>Stars</th>
+            <th>Role</th>
+            <th>Last Login</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (User user in users)
+        {
+            <tr class="@(form?.Id == user.Id
+                           ? "table-active"
+                           : null)">
+                <td>@user.Username @(user.Id == currentUserId
+                                           ? "(you)"
+                                           : null)</td>
+                <td>
+                    @if (user.Disabled)
+                    {
+                        <StatusPill Text="Disabled"/>
+                    }
+                    else if (user.IsLockedOut)
+                    {
+                        <StatusPill Text="Locked Out" Style="warning"/>
+                    }
+                    else
+                    {
+                        <StatusPill Text="Active" Style="success"/>
+                    }
+                </td>
+                <td>
+                    @(user.IsAdministrator
+                        ? "All"
+                        : string.Join(", ", stars.Where(s => user.StarIds.Contains(s.Id)).Select(s => s.Name)) is { Length: > 0 } names
+                            ? names
+                            : "None")
+                </td>
+                <td>@user.Role</td>
+                <td>@Formatting.LocalOrNever(user.LastLogin)</td>
+                <td class="text-end text-nowrap">
+                    <button class="btn btn-sm btn-primary" @onclick="() => Edit(user)">Edit</button>
+                    <button class="btn btn-sm btn-danger" disabled="@(user.Id == currentUserId)"
+                            @onclick="() => DeleteAsync(user)">Delete
+                    </button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <div class="card-body">
+        <button class="btn btn-primary" @onclick="() => form = new UserForm()">New User</button>
+    </div>
+</Card>
+
+@if (form is not null)
+{
+    bool self = form.Id == currentUserId;
+    <Card Title="@(form.Id is null
+                     ? "New User"
+                     : $"Edit User: {form.Username}")">
+        <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="user">
+            <DataAnnotationsValidator/>
+            <div class="row g-2 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="user-name">Username</label>
+                    <InputText id="user-name" class="form-control" autocomplete="off"
+                               disabled="@(form.Id is not null)" @bind-Value="form.Username"/>
+                    <ValidationMessage For="() => form.Username"/>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="user-role">Role</label>
+                    <InputSelect id="user-role" class="form-select" disabled="@self" @bind-Value="form.Role">
+                        @foreach (UserRole role in Enum.GetValues<UserRole>())
+                        {
+                            <option value="@role">@role</option>
+                        }
+                    </InputSelect>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Stars</label>
+                @if (form.Role == UserRole.Administrator)
+                {
+                    <div class="form-text mt-0">Administrators can access all Stars.</div>
+                }
+                else
+                {
+                    @foreach (Star star in stars)
+                    {
+                        <Check Label="@star.Name" Value="form.StarIds.Contains(star.Id)"
+                               ValueChanged="on => ToggleStar(star.Id, on)"/>
+                    }
+                }
+            </div>
+            @if (self)
+            {
+                <div class="form-text mb-3">Change your own password from the <a href="account">Account</a> page.</div>
+            }
+            else
+            {
+                <div class="mb-3">
+                    <label class="form-label" for="user-password">
+                        @(form.Id is null
+                            ? "Password"
+                            : "Reset Password")
+                    </label>
+                    <InputText id="user-password" type="password" class="form-control" autocomplete="new-password"
+                               @bind-Value="form.Password"/>
+                    @if (form.Id is not null)
+                    {
+                        <div class="form-text">
+                            Leave blank to keep the current password. Changing it signs the user out everywhere.
+                        </div>
+                    }
+                    <ValidationMessage For="() => form.Password"/>
+                </div>
+            }
+            @if (form.Id is not null)
+            {
+                <div class="form-check mb-3">
+                    <InputCheckbox id="user-disabled" class="form-check-input" disabled="@self"
+                                   @bind-Value="form.Disabled"/>
+                    <label class="form-check-label" for="user-disabled">Disabled</label>
+                </div>
+            }
+            <button type="submit" class="btn btn-primary" disabled="@saving">Save</button>
+            <button type="button" class="btn btn-secondary" @onclick="() => form = null">Cancel</button>
+        </EditForm>
+    </Card>
+}
+
+@code {
+
+    private Guid? currentUserId;
+    private UserForm? form;
+    private bool saving;
+    private IReadOnlyList<Star> stars = [];
+    private IReadOnlyList<User> users = [];
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = null!;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        UserService.Changed -= OnChanged;
+        Stars.Changed       -= OnChanged;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        currentUserId       =  (await AuthenticationState).User.GetUserId();
+        UserService.Changed += OnChanged;
+        Stars.Changed       += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(User user)
+    {
+        if (user.Id == currentUserId || !await Confirm.ConfirmDeleteAsync($"User {user.Username}", $"The account {user.Username} will be permanently deleted and any active sessions will be signed out.")) return;
+
+        try
+        {
+            await UserService.DeleteUserAsync(user.Id);
+            if (form?.Id == user.Id) form = null;
+            SetStatus($"User {user.Username} deleted.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+    }
+
+    private void Edit(User user) => form = new UserForm
+    {
+        Id       = user.Id,
+        Username = user.Username,
+        Role     = user.Role,
+        StarIds  = [.. user.StarIds],
+        Disabled = user.Disabled,
+    };
+
+    private async Task LoadAsync() => (users, stars) = (await UserService.GetUsersAsync(), await Stars.GetStarsAsync());
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private async Task SaveAsync()
+    {
+        if (saving || form is not { } f) return;
+
+        IReadOnlySet<Guid> starIds = f.Role == UserRole.Administrator
+            ? new HashSet<Guid>()
+            : f.StarIds.ToHashSet();
+        saving = true;
+        try
+        {
+            if (f.Id is not { } id)
+                await UserService.CreateUserAsync(f.Username, f.Role, starIds, f.Password!);
+            else
+            {
+                bool self = id == currentUserId;
+                UserRole role = self
+                    ? (await UserService.GetUserAsync(id))?.Role ?? f.Role
+                    : f.Role;
+                await UserService.UpdateUserAsync(id, role, starIds, !self && f.Disabled);
+                if (!self && !string.IsNullOrEmpty(f.Password)) await UserService.SetPasswordAsync(id, f.Password);
+            }
+
+            form = null;
+            SetStatus($"User {f.Username.Trim().ToLowerInvariant()} saved.");
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+        catch (KeyNotFoundException)
+        {
+            form = null;
+            SetStatus($"User {f.Username} no longer exists.", true);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void ToggleStar(Guid id, bool on) => _ = on
+        ? form!.StarIds.Add(id)
+        : form!.StarIds.Remove(id);
+
+    private sealed class UserForm : IValidatableObject
+    {
+        public Guid? Id { get; init; }
+
+        [Required]
+        [RegularExpression(@"^[a-z0-9._-]{3,32}\z", ErrorMessage = "Usernames are 3-32 lowercase letters, digits, dots, dashes or underscores.")]
+        public string Username { get; set; } = "";
+
+        public UserRole Role { get; set; }
+
+        public HashSet<Guid> StarIds { get; init; } = [];
+
+        public string? Password { get; set; }
+
+        public bool Disabled { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext context)
+        {
+            if (Id is null && string.IsNullOrEmpty(Password))
+                yield return new ValidationResult("A password is required.", [nameof(Password)]);
+            else if (Password is { Length: > 0 and < User.MinPasswordLength })
+                yield return new ValidationResult($"Passwords must be at least {User.MinPasswordLength} characters.", [nameof(Password)]);
+        }
+    }
+
+}

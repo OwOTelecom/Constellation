@@ -1,0 +1,282 @@
+@page "/configs"
+@attribute [Authorize(Roles = ScmtAuth.Administrator)]
+@using System.Xml
+@using Formatting = Formatting
+@inherits StatusComponentBase
+@implements IDisposable
+@inject ConfigService ConfigService
+@inject StarService Stars
+@inject ConfirmService Confirm
+@inject NavigationManager Navigation
+
+<PageHeader Title="Configs"/>
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+
+<Card Title="@($"All Configs ({total:N0})")" Flush>
+    <div class="card-body d-flex flex-wrap align-items-center gap-3">
+        <input class="form-control flex-grow-1 w-auto" type="search" aria-label="Search" autocomplete="off"
+               spellcheck="false" placeholder="HID, name, city, state, ZIP, MSO, system, DMA or platform"
+               @bind="query" @bind:event="oninput" @bind:after="SearchFirstPageAsync"/>
+        <div class="form-check mb-0 text-nowrap">
+            <input id="crawls-only" class="form-check-input" type="checkbox" @bind="affiliateAdsOnly"
+                   @bind:after="SearchFirstPageAsync"/>
+            <label class="form-check-label" for="crawls-only">Crawls Only</label>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 hn-config-table">
+            <thead>
+            <tr>
+                <th>HID</th>
+                <th class="w-100">Name</th>
+                <th>Platform</th>
+                <th>Files</th>
+                <th>Stars</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (ConfigSummary config in page)
+            {
+                List<string> users = [.. UsedBy(stars, config.Id)];
+                <tr>
+                    <td>
+                        <IdBadge Id="@config.Id"/>
+                    </td>
+                    <td class="hn-config-name text-truncate">
+                        <a href="@($"configs/{config.Id}")">
+                            @(config.Name.Length > 0
+                                ? config.Name
+                                : "(no MachineProductCfg)")
+                        </a>
+                    </td>
+                    <td class="text-nowrap">@(config.Platform ?? "-")</td>
+                    <td>
+                        <div class="d-flex flex-nowrap gap-1">
+                            @if (config.HasR)
+                            {
+                                <span class="badge text-bg-light border fw-normal"
+                                      title="Remove from Service">R</span>
+                            }
+                            @if (config.HasAffiliateAds)
+                            {
+                                <span class="badge text-bg-light border fw-normal">Crawls</span>
+                            }
+                            @if (config.ProductCount > 0)
+                            {
+                                <span class="badge text-bg-light border fw-normal">
+                                        @Formatting.Plural(config.ProductCount, "product")
+                                    </span>
+                            }
+                        </div>
+                    </td>
+                    <td>@(users.Count > 0
+                            ? string.Join(", ", users)
+                            : "None")</td>
+                    <td>
+                        <div class="d-flex justify-content-end gap-1 text-nowrap">
+                            <a class="btn btn-sm btn-secondary" href="@($"configs/{config.Id}/export")" download>
+                                Download
+                            </a>
+                            @if (users.Count == 0)
+                            {
+                                <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(config)">
+                                    Delete
+                                </button>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+            @if (page.Count == 0)
+            {
+                <tr>
+                    <td colspan="6" class="text-body-secondary">
+                        @(total == 0 && string.IsNullOrWhiteSpace(query) && !affiliateAdsOnly
+                            ? "No configs loaded, import a headend-specific ZIP below."
+                            : "No configs match your search.")
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (total > PageSize)
+    {
+        <div class="card-body d-flex align-items-center gap-2">
+            <button class="btn btn-sm btn-secondary" disabled="@(skip == 0)"
+                    @onclick="() => GoToAsync(skip - PageSize)">&lsaquo; Previous
+            </button>
+            <button class="btn btn-sm btn-secondary" disabled="@(skip + PageSize >= total)"
+                    @onclick="() => GoToAsync(skip + PageSize)">Next &rsaquo;
+            </button>
+            <span class="small text-body-secondary ms-auto">
+                @($"{skip + 1:N0}-{Math.Min(skip + PageSize, total):N0} of {total:N0}")
+            </span>
+        </div>
+    }
+</Card>
+
+<Card Title="Manage Configs">
+    <div class="row g-3 align-items-start">
+        <div class="col-md-4">
+            <label class="form-label" for="new-config">New Config</label>
+            <form class="input-group" @onsubmit="CreateAsync">
+                <input id="new-config" class="form-control font-monospace" placeholder="Headend ID" maxlength="6"
+                       inputmode="numeric" autocomplete="off" @bind="newId" @bind:event="oninput"/>
+                <button type="submit" class="btn btn-primary" disabled="@(!IsHeadendId(newId))">Create</button>
+            </form>
+        </div>
+        <div class="col-md-5">
+            <label class="form-label" for="import-zip">Import Headend-Specific ZIP</label>
+            <InputFile @key="importKey" id="import-zip" class="form-control" accept=".zip" disabled="@importing"
+                       OnChange="ImportAsync"/>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Export</label>
+            <a class="btn btn-secondary d-block" href="configs/export" download>Download All</a>
+        </div>
+    </div>
+</Card>
+
+@code {
+
+    private const long MaxImportSize = 512L * 1024 * 1024;
+    private const int PageSize = 10;
+
+    private bool affiliateAdsOnly, importing;
+    private IReadOnlyList<ConfigSummary> page = [];
+    private string? query, newId;
+    private int skip, total, version, importKey;
+    private IReadOnlyList<Star> stars = [];
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        ConfigService.Changed -= OnChanged;
+        Stars.Changed         -= OnChanged;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        ConfigService.Changed += OnChanged;
+        Stars.Changed         += OnChanged;
+        stars                 =  await Stars.GetStarsAsync();
+        await LoadAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (!IsHeadendId(newId)) return;
+
+        string id = newId!.Trim();
+        if (await ConfigService.GetSummaryAsync(id) is not null)
+        {
+            SetStatus($"Config {id} already exists.", true);
+            return;
+        }
+
+        Navigation.NavigateTo($"configs/{id}");
+    }
+
+    private async Task DeleteAsync(ConfigSummary config)
+    {
+        if (!await ConfirmDeleteAsync(Confirm, config.Id)) return;
+
+        try
+        {
+            await ConfigService.DeleteConfigAsync(config.Id);
+            SetStatus($"Config {config.Id} deleted.");
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+    }
+
+    private Task GoToAsync(int offset)
+    {
+        skip = Math.Max(0, offset);
+        return LoadAsync();
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        if (e.File.Size > MaxImportSize)
+        {
+            SetStatus(Uploads.TooLarge(e.File, MaxImportSize, "import"), true);
+            importKey++;
+            return;
+        }
+
+        importing = true;
+        try
+        {
+            await using FileStream buffer = await Uploads.BufferAsync(e.File, MaxImportSize);
+
+            ConfigImportResult result = await ConfigService.ImportArchiveAsync(buffer);
+            SetStatus($"Imported {result.Files:N0} files for {result.Headends:N0} headends from {e.File.Name}." +
+                      (result.Skipped.Count > 0
+                          ? $" Skipped {result.Skipped.Count:N0} unrecognized files."
+                          : ""));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or XmlException)
+        {
+            SetStatus($"Couldn't import {e.File.Name}: {ex.Message}", true);
+        }
+        finally
+        {
+            importing = false;
+            importKey++;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        while (true)
+        {
+            int mine = ++version;
+            ConfigPage result = await ConfigService.SearchAsync(query, skip, PageSize, affiliateAdsOnly);
+            if (mine != version) return;
+
+            if (skip == 0 || result.Items.Count > 0 || result.Total == 0)
+            {
+                (page, total) = (result.Items, result.Total);
+                return;
+            }
+
+            skip = (result.Total - 1) / PageSize * PageSize;
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        stars = await Stars.GetStarsAsync();
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private Task SearchFirstPageAsync() => GoToAsync(0);
+
+    /// <summary>
+    ///     Asks the user to confirm the deletion of a config.
+    /// </summary>
+    /// <param name="confirm">The service that shows the dialog.</param>
+    /// <param name="id">The headend ID.</param>
+    /// <returns><see langword="true" /> when the user confirms.</returns>
+    internal static Task<bool> ConfirmDeleteAsync(ConfirmService confirm, string id) => confirm.ConfirmDeleteAsync($"Config {id}",
+        $"All headend-specific files for {id} (MachineProductCfg, StarFlags, Remove from Service config, AffiliateAds, BackChannelConfig and product configs) will be permanently removed from the config archive.");
+
+    /// <summary>
+    ///     Gets the names of the Stars that use a config or its crawls.
+    /// </summary>
+    /// <param name="stars">The Stars to search.</param>
+    /// <param name="id">The headend ID.</param>
+    /// <returns>The names of the matching Stars.</returns>
+    internal static IEnumerable<string> UsedBy(IEnumerable<Star> stars, string id) => stars.Where(s => s.Settings.ConfigId == id || s.Settings.CrawlConfigId == id).Select(s => s.Name);
+
+    private static bool IsHeadendId(string? id) => id?.Trim() is { Length: 6 } s && s.All(char.IsAsciiDigit);
+
+}

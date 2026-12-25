@@ -1,0 +1,87 @@
+@implements IDisposable
+@inject StarService Stars
+@inject UserService Users
+
+<div class="card hn-select">
+    <div class="card-header d-flex align-items-center gap-2">
+        <span class="text-truncate">
+            @(username is null
+                ? "Your Stars"
+                : $"{Formatting.Capitalize(username)}'s Stars")
+        </span>
+        @if (stars.Count > 0)
+        {
+            <ConnectedCount Connected="stars.Count(s => s.Connected)" Total="stars.Count"/>
+        }
+    </div>
+    <div>
+        @foreach (Star star in stars)
+        {
+            <NavLink class="@(star.Connected
+                                ? "hn-tab"
+                                : "hn-tab hn-tab-down")" href="@($"stars/{star.Id}")">
+                <img src="@($"img/{star.Model.ToString().ToLowerInvariant()}.png")" alt="@star.Model"
+                     width="16" height="16" class="object-fit-contain"/>
+                <IdBadge Id="@star.Settings.ConfigId"/>
+                <span class="hn-tab-name">@star.Name</span>
+                @if (star.RemovedFromService)
+                {
+                    <StatusPill Text="R" Style="warning"/>
+                }
+                <span class="hn-conn @(star.Connected
+                                         ? "hn-conn-up"
+                                         : "hn-conn-down")" role="img"
+                      aria-label="@(star.Connected
+                                      ? "Receiver connected"
+                                      : "Receiver disconnected")"></span>
+            </NavLink>
+        }
+        @if (stars.Count == 0)
+        {
+            <div class="hn-empty">No Stars yet.</div>
+        }
+    </div>
+    <AuthorizeView Roles="@ScmtAuth.Administrator">
+        <div class="hn-select-foot">Need another Star? <a href="stars">Manage Stars</a></div>
+    </AuthorizeView>
+</div>
+
+@code {
+
+    private IReadOnlyList<Star> stars = [];
+    private string? username;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = null!;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Stars.Changed -= OnChanged;
+        Users.Changed -= OnChanged;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        Stars.Changed += OnChanged;
+        Users.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        User? user = await Users.GetUserAsync((await AuthenticationState).User);
+        username = user?.Username;
+        stars = user is null
+            ? []
+            : (await Stars.GetStarsAsync()).Where(s => user.CanAccess(s.Id)).ToList();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+}

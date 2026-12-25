@@ -1,0 +1,10 @@
+.git
+.idea
+.env
+**/bin
+**/obj
+**/appsettings.json
+**/*.zip
+**/*.user
+Constellation.Server.SCMT/receiver
+**/appsettings.legacy.json

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="JetBrains.Annotations" Version="2026.2.0" PrivateAssets="all"/>
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Constellation.Core.Database\Constellation.Core.Database.csproj"/>
+        <ProjectReference Include="..\Constellation.Core.Shared\Constellation.Core.Shared.csproj"/>
+        <ProjectReference Include="..\Constellation.Core.Weather\Constellation.Core.Weather.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Serilog.ILogger" Alias="ILogger"/>
+    </ItemGroup>
+
+</Project>

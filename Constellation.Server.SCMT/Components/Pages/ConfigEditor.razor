@@ -1,0 +1,216 @@
+@page "/configs/{Id}"
+@using System.Text.RegularExpressions
+@using System.Xml
+@using System.Xml.Linq
+@using Formatting = Formatting
+@attribute [Authorize(Roles = ScmtAuth.Administrator)]
+@inherits StatusComponentBase
+@inject ConfigService ConfigService
+@inject StarService Stars
+@inject ConfirmService Confirm
+@inject NavigationManager Navigation
+
+@if (config is null)
+{
+    <PageHeader Title="@($"Config {Id}")"/>
+    @if (loaded)
+    {
+        <Card Title="Config Not Found">
+            @if (Regex.IsMatch(Id, StarSettings.ConfigIdPattern))
+            {
+                <p>There's no config for headend @Id yet.</p>
+                <button class="btn btn-primary" @onclick="CreateAsync">Create Config @Id</button>
+            }
+            else
+            {
+                <p class="mb-0">@StarSettings.ConfigIdError</p>
+            }
+        </Card>
+    }
+    return;
+}
+
+<PageHeader Title="@(config.Name.Length > 0
+                       ? config.Name
+                       : $"Config {Id}")">
+    <Prefix>
+        <IdBadge Id="@Id" Class="fs-6"/>
+    </Prefix>
+</PageHeader>
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+
+<Card Title="@(isNew
+                 ? "New Config"
+                 : "Config")">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button class="btn btn-primary" @onclick="SaveAsync">Save Config</button>
+        <a class="btn btn-secondary" href="configs">Back to Configs</a>
+        @if (!isNew)
+        {
+            <a class="btn btn-secondary" href="@($"configs/{Id}/export")" download>Download ZIP</a>
+            <button class="btn btn-danger" @onclick="DeleteAsync">Delete</button>
+        }
+        <span class="ms-auto small text-body-secondary">
+            @if (usedBy.Count > 0)
+            {
+                <text>Used by @string.Join(", ", usedBy). </text>
+            }
+            @if (!isNew)
+            {
+                <text>Updated @(Formatting.Local(config.Updated)).</text>
+            }
+        </span>
+    </div>
+</Card>
+
+<Card Title="@($"MachineProductCfg_{Id}.xml / StarFlags_{Id}.xml")">
+    <ConfigProfileEditor Profile="config.Main" Prefix="main" Template="template"/>
+</Card>
+
+<Card Title="@($"Remove from Service (MachineProductCfg_R{Id}.xml / StarFlags_R{Id}.xml)")">
+    @if (config.R is null)
+    {
+        <p class="text-body-secondary">
+            This headend has no Remove from Service (R) config. It is the config used when localization is disabled.
+        </p>
+        <button class="btn btn-secondary" @onclick="CreateR">Create from Main Config</button>
+    }
+    else
+    {
+        <ConfigProfileEditor Profile="config.R" Prefix="r" Template="template"/>
+        <button class="btn btn-danger mt-3" @onclick="() => config.R = null">Delete Remove from Service Config</button>
+    }
+</Card>
+
+<Card Title="@($"AffiliateAds_{Id}.xml")">
+    <XmlFileEditor @bind-Text="config.AffiliateAds" Label="crawls" Id="affiliate-ads"
+                   Error="@ErrorFor("affiliate-ads")"/>
+</Card>
+
+<Card Title="@($"BackChannelConfig_{Id}.xml")">
+    <XmlFileEditor @bind-Text="config.BackChannel" Label="back channel config" Id="back-channel" Rows="10"
+                   Error="@ErrorFor("back-channel")"/>
+</Card>
+
+<Card Title="@($"Products ({config.Products.Count})")">
+    @if (config.Products.Count == 0)
+    {
+        <p class="text-body-secondary mb-0">This headend has no product configs.</p>
+    }
+    @foreach (string path in config.Products.Keys.ToList())
+    {
+        string id = ProductId(path);
+        <details class="mb-2">
+            <summary class="font-monospace small">Products/@(path)_@(Id).xml</summary>
+            <textarea id="@id" class="form-control font-monospace small mt-2" rows="14" spellcheck="false"
+                      value="@config.Products[path]"
+                      @onchange="e => config.Products[path] = e.Value?.ToString() ?? string.Empty"></textarea>
+            @if (ErrorFor(id) is { } error)
+            {
+                <div class="text-danger small mt-1">@error</div>
+            }
+            <button class="btn btn-sm btn-danger mt-2" @onclick="() => config.Products.Remove(path)">
+                Remove Product
+            </button>
+        </details>
+    }
+</Card>
+
+@code {
+
+    private readonly Dictionary<string, string> xmlErrors = [];
+
+    private Config? config;
+    private bool loaded, isNew;
+    private IReadOnlyList<ConfigItem>? template;
+    private List<string> usedBy = [];
+
+    /// <summary>
+    ///     The headend ID of the config to edit.
+    /// </summary>
+    [Parameter]
+    public string Id { get; set; } = "";
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        (loaded, isNew, Status) = (false, false, null);
+        xmlErrors.Clear();
+        config   = await ConfigService.GetConfigAsync(Id);
+        template = (await ConfigService.NewConfigAsync(Id)).Main.Items;
+        usedBy   = [.. Configs.UsedBy(await Stars.GetStarsAsync(), Id)];
+        loaded   = true;
+    }
+
+    private async Task CreateAsync()
+    {
+        config = await ConfigService.NewConfigAsync(Id);
+        isNew  = true;
+    }
+
+    private void CreateR() => config!.R = new ConfigProfile
+    {
+        Items = config.Main.Items?.Select(i => new ConfigItem
+            {
+                Key = i.Key,
+                Value = i.Key == "disableLocalization"
+                    ? "True"
+                    : i.Value,
+            })
+            .ToList(),
+        ItemsCrLf = config.Main.ItemsCrLf,
+        StarFlags = config.Main.StarFlags?.ToList(),
+    };
+
+    private async Task DeleteAsync()
+    {
+        if (!await Configs.ConfirmDeleteAsync(Confirm, Id)) return;
+
+        try
+        {
+            await ConfigService.DeleteConfigAsync(Id);
+            Navigation.NavigateTo("configs");
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+    }
+
+    private string? ErrorFor(string id) => xmlErrors.GetValueOrDefault(id);
+
+    private async Task SaveAsync()
+    {
+        xmlErrors.Clear();
+        Validate("affiliate-ads", "AffiliateAds", config!.AffiliateAds);
+        Validate("back-channel", "BackChannelConfig", config.BackChannel);
+        foreach ((string path, string xml) in config.Products) Validate(ProductId(path), path, xml);
+        if (xmlErrors.Count > 0)
+        {
+            SetStatus("Some files aren't valid XML, fix the highlighted ones and save again.", true);
+            return;
+        }
+
+        await ConfigService.SaveConfigAsync(config);
+        isNew = false;
+        SetStatus($"Config {Id} saved.");
+    }
+
+    private void Validate(string id, string name, string? xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return;
+
+        try
+        {
+            _ = XDocument.Parse(xml);
+        }
+        catch (XmlException ex)
+        {
+            xmlErrors[id] = $"{name} isn't valid XML: {ex.Message}";
+        }
+    }
+
+    private static string ProductId(string path) => $"product-{path.Replace('/', '-')}";
+
+}

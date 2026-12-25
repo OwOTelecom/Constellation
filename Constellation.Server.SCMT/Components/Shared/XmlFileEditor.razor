@@ -1,0 +1,90 @@
+@if (Text is null)
+{
+    <p class="text-body-secondary">This headend has no @Label file.</p>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-secondary" @onclick="() => SetAsync(string.Empty)">Create One</button>
+        <InputFile class="form-control w-auto" accept=".xml" OnChange="UploadAsync"/>
+    </div>
+}
+else
+{
+    <InputFile class="form-control mb-2" accept=".xml" OnChange="UploadAsync"/>
+    <textarea id="@Id" class="form-control font-monospace small" rows="@Rows" spellcheck="false" value="@Text"
+              @onchange="e => SetAsync(e.Value?.ToString() ?? string.Empty)"></textarea>
+    <div class="d-flex align-items-center gap-2 mt-2">
+        <span class="small text-body-secondary">@FormatSize(Text.Length)</span>
+        <button type="button" class="btn btn-sm btn-danger ms-auto" @onclick="() => SetAsync(null)">Remove File</button>
+    </div>
+}
+
+@if ((uploadError ?? Error) is { } error)
+{
+    <div class="text-danger small mt-1">@error</div>
+}
+
+@code {
+
+    private string? uploadError;
+
+    /// <summary>
+    ///     The XML text, or <see langword="null" /> when there is no file.
+    /// </summary>
+    [Parameter]
+    public string? Text { get; set; }
+
+    /// <summary>
+    ///     The callback raised when the file is created, edited, uploaded or removed.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string?> TextChanged { get; set; }
+
+    /// <summary>
+    ///     The HTML ID of the text area.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Id { get; set; } = "";
+
+    /// <summary>
+    ///     The name of the file shown in messages.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>
+    ///     The number of visible text rows.
+    /// </summary>
+    [Parameter]
+    public int Rows { get; set; } = 14;
+
+    /// <summary>
+    ///     The error to show, or <see langword="null" /> for none.
+    /// </summary>
+    [Parameter]
+    public string? Error { get; set; }
+
+    private async Task SetAsync(string? text)
+    {
+        uploadError = null;
+        await TextChanged.InvokeAsync(text);
+    }
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            using StreamReader reader = new(e.File.OpenReadStream(5 * 1024 * 1024));
+            await SetAsync(await reader.ReadToEndAsync());
+        }
+        catch (IOException ex)
+        {
+            uploadError = $"Couldn't read {e.File.Name}: {ex.Message}";
+        }
+    }
+
+    private static string FormatSize(int chars) => chars < 1024
+        ? $"{chars} characters"
+        : $"{chars / 1024.0:0.#} KB";
+
+}

@@ -1,0 +1,36 @@
+<div class="form-check">
+    <input id="@id" class="form-check-input" type="checkbox" disabled="@Disabled"
+           @bind:get="Value" @bind:set="value => ValueChanged.InvokeAsync(value)"/>
+    <label class="form-check-label" for="@id">@Label</label>
+</div>
+
+@code {
+
+    private readonly string id = $"check-{Guid.NewGuid():N}";
+
+    /// <summary>
+    ///     The label beside the checkbox.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>
+    ///     Whether the checkbox is checked.
+    /// </summary>
+    [Parameter]
+    public bool Value { get; set; }
+
+    /// <summary>
+    ///     The callback raised when the user toggles the checkbox.
+    /// </summary>
+    [Parameter]
+    public EventCallback<bool> ValueChanged { get; set; }
+
+    /// <summary>
+    ///     Whether the checkbox is disabled.
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+}

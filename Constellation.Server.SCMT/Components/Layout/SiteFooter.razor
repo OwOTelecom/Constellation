@@ -1,0 +1,50 @@
+<footer class="hn-footer">
+    <div class="hn-footer-main">
+        <div>
+            <ul class="hn-footer-links">
+                <AuthorizeView>
+                    <li><a href="">Home</a></li>
+                    <AuthorizeView Roles="@ScmtAuth.Administrator" Context="_">
+                        <li><a href="stars">Stars</a></li>
+                        <li><a href="bundles">StarBundles</a></li>
+                        <li><a href="configs">Configs</a></li>
+                        <li><a href="feeds">Feeds</a></li>
+                        <li><a href="users">Users</a></li>
+                    </AuthorizeView>
+                    <li><a href="account">My Account</a></li>
+                </AuthorizeView>
+                <li>
+                    <button type="button" commandfor="legal-notice" command="show-modal">Legal Notice</button>
+                </li>
+            </ul>
+            <p>
+                &copy; @DateTime.Now.Year sudokoko/nekosrc. Licensed under
+                <a href="https://github.com/sudokoko/Constellation/blob/HEAD/LICENSE">AGPL-3.0</a>.
+            </p>
+        </div>
+        <a class="hn-logo hn-footer-brand" href="" aria-label="The Weather Channel, Home">
+            <img src="img/twc.svg" alt="" width="48" height="48"/>
+            <span class="hn-reg" aria-hidden="true">&reg;</span>
+        </a>
+    </div>
+</footer>
+
+<dialog id="legal-notice" class="hn-modal hn-dialog" closedby="any" autofocus aria-labelledby="legal-notice-title">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 id="legal-notice-title" class="modal-title">Legal Notice</h2>
+            <button type="button" class="btn-close" aria-label="Close" commandfor="legal-notice"
+                    command="close"></button>
+        </div>
+        <div class="modal-body">
+            <p>
+                This website is not affiliated with, endorsed by, or sponsored by The Weather Channel, The Weather
+                Company, LLC, or Weather Group Television, LLC.
+            </p>
+            <p class="mb-0">
+                The Weather Channel name and logo are trademarks of The Weather Company, LLC. All trademarks and
+                associated intellectual property remain the property of their respective owners.
+            </p>
+        </div>
+    </div>
+</dialog>

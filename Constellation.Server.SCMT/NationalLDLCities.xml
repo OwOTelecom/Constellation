@@ -1,0 +1,186 @@
+<Events StartRandom="false" SeedType="OnDemand" SeedFromDataType="LastCityRecord" SeedFromKey="LastRendered"
+        SeedFromField="Value" SeedFromOffset="-1">
+    <Event>
+        <Text>1_US_USNM0004;ALBUQUERQUE, NM;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USGA0028;ATLANTA;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USMD0018;BALTIMORE;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USME0017;BANGOR, ME;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USMT0031;BILLINGS, MT;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USAL0054;BIRMINGHAM, AL;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USND0037;BISMARCK, ND;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USID0025;BOISE, ID;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USMA0046;BOSTON;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USNY0081;BUFFALO, NY;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USVT0033;BURLINGTON, VT;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USNC0121;CHARLOTTE, NC;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USIL0225;CHICAGO;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USOH0188;CINCINNATI;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USOH0195;CLEVELAND;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USTX0327;DALLAS - FT. WORTH;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USCO0105;DENVER;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USIA0231;DES MOINES, IA;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USMI0229;DETROIT;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USAZ0068;FLAGSTAFF, AZ;N</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USSC0140;GREENVILLE, SC;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USCT0094;HARTFORD, CT;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USTX0617;HOUSTON;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USIN0305;INDIANAPOLIS;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USFL0228;JACKSONVILLE, FL;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USMO0460;KANSAS CITY, MO;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USNV0049;LAS VEGAS;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USAR0337;LITTLE ROCK, AR;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USCA0638;LOS ANGELES;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USKY1096;LOUISVILLE, KY;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USTN0325;MEMPHIS, TN;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USFL0316;MIAMI;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USWI0455;MILWAUKEE;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USMN0503;MINNEAPOLIS;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USTN0357;NASHVILLE, TN;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USLA0338;NEW ORLEANS;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USNY0996;NEW YORK CITY;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USNJ0355;NEWARK, NJ;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USVA0557;NORFOLK, VA;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USOK0400;OKLAHOMA CITY;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USNE0363;OMAHA, NE;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USFL0372;ORLANDO, FL;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USPA1276;PHILADELPHIA;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USAZ0166;PHOENIX;N</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USPA1290;PITTSBURGH;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USME0328;PORTLAND, ME;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USOR0275;PORTLAND, OR;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USNC0558;RALEIGH, NC;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USSD0283;RAPID CITY, SD;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USNV0076;RENO, NV;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USCA0967;SACRAMENTO, CA;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USUT0225;SALT LAKE CITY;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USTX1200;SAN ANTONIO;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USCA0982;SAN DIEGO;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USCA0987;SAN FRANCISCO;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USWA0395;SEATTLE;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USWA0422;SPOKANE, WA;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USMO0787;ST. LOUIS;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USFL0481;TAMPA, FL;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USOK0537;TULSA, OK;Y</Text>
+    </Event>
+    <Event>
+        <Text>1_US_USDC0001;WASHINGTON, DC;Y</Text>
+    </Event>
+</Events>

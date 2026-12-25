@@ -1,0 +1,48 @@
+@using System.Globalization
+<input class="form-control font-monospace @(invalid
+                                              ? "is-invalid"
+                                              : null)" spellcheck="false" autocomplete="off"
+       placeholder="hh:mm:ss" value="@text" @onchange="OnChangeAsync"/>
+
+@code {
+
+    private bool invalid;
+    private TimeSpan shown;
+    private string? text;
+
+    /// <summary>
+    ///     The current time span.
+    /// </summary>
+    [Parameter]
+    public TimeSpan Value { get; set; }
+
+    /// <summary>
+    ///     The callback raised when the user enters a valid time span.
+    /// </summary>
+    [Parameter]
+    public EventCallback<TimeSpan> ValueChanged { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (text is not null && Value == shown) return;
+
+        (shown, text, invalid) = (Value, Value.ToString("c"), false);
+    }
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        text = e.Value?.ToString()?.Trim() ?? "";
+        bool seconds = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double bare) &&
+                       Math.Abs(bare) < TimeSpan.MaxValue.TotalSeconds;
+        TimeSpan parsed = seconds
+            ? TimeSpan.FromSeconds(bare)
+            : TimeSpan.Zero;
+        invalid = !seconds && !TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out parsed);
+        if (invalid) return;
+
+        (shown, text) = (parsed, parsed.ToString("c"));
+        await ValueChanged.InvokeAsync(parsed);
+    }
+
+}

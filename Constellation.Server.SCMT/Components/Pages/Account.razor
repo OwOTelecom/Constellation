@@ -1,0 +1,115 @@
+@page "/account"
+@using Microsoft.AspNetCore.Authentication
+@attribute [ExcludeFromInteractiveRouting]
+@inject UserService Users
+@inject StarService Stars
+
+<PageHeader Title="My Account"/>
+
+<Card Title="Account Details">
+    <dl class="row mb-0">
+        <dt class="col-sm-3">Role</dt>
+        <dd class="col-sm-9">@user?.Role</dd>
+        <dt class="col-sm-3">Stars</dt>
+        <dd class="col-sm-9 mb-0">
+            @(user?.IsAdministrator == true
+                ? "All Stars"
+                : starNames.Count == 0
+                    ? "None assigned"
+                    : string.Join(", ", starNames))
+        </dd>
+    </dl>
+</Card>
+
+<Card Title="Change Password">
+    @if (message is not null)
+    {
+        <div class="alert alert-@(error
+                                    ? "danger"
+                                    : "success")">@message</div>
+    }
+    <EditForm Model="Input" method="post" OnValidSubmit="ChangePasswordAsync" FormName="change-password">
+        <DataAnnotationsValidator/>
+        <input type="text" autocomplete="username" value="@user?.Username" hidden readonly/>
+        <div class="mb-3">
+            <label class="form-label" for="current-password">Current Password</label>
+            <InputText id="current-password" type="password" class="form-control" autocomplete="current-password"
+                       @bind-Value="Input.Current"/>
+            <ValidationMessage For="() => Input.Current"/>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="new-password">New Password</label>
+            <InputText id="new-password" type="password" class="form-control" autocomplete="new-password"
+                       @bind-Value="Input.New"/>
+            <ValidationMessage For="() => Input.New"/>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="confirm-password">Confirm New Password</label>
+            <InputText id="confirm-password" type="password" class="form-control" autocomplete="new-password"
+                       @bind-Value="Input.Confirm"/>
+            <ValidationMessage For="() => Input.Confirm"/>
+        </div>
+        <button type="submit" class="btn btn-primary">Change Password</button>
+    </EditForm>
+</Card>
+
+@code {
+
+    private bool error;
+    private string? message;
+    private List<string> starNames = [];
+    private User? user;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = null!;
+
+    [SupplyParameterFromForm]
+    private PasswordInput Input { get; set; } = null!;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+        Input ??= new PasswordInput();
+        user  =   await Users.GetUserAsync(HttpContext.User);
+        if (user is not null)
+            starNames = [.. (await Stars.GetStarsAsync()).Where(s => user.StarIds.Contains(s.Id)).Select(s => s.Name)];
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        if (user is null) return;
+
+        if (!await Users.CheckPasswordAsync(user.Id, Input.Current))
+        {
+            (message, error) = ("Current password is incorrect.", true);
+            return;
+        }
+
+        if (Input.New == Input.Current)
+        {
+            (message, error) = (User.SamePasswordError, true);
+            return;
+        }
+
+        await Users.SetPasswordAsync(user.Id, Input.New);
+
+        AuthenticateResult current = await HttpContext.AuthenticateAsync();
+        await HttpContext.SignInAsync(ScmtAuth.CreatePrincipal((await Users.GetUserAsync(user.Id))!), current.Properties);
+        (message, error, Input) = ("Password changed.", false, new PasswordInput());
+    }
+
+    private sealed class PasswordInput
+    {
+        [Required]
+        public string Current { get; set; } = "";
+
+        [Required]
+        [StringLength(128, MinimumLength = User.MinPasswordLength)]
+        public string New { get; set; } = "";
+
+        [Compare(nameof(New), ErrorMessage = "Passwords don't match.")]
+        public string Confirm { get; set; } = "";
+    }
+
+}

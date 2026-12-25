@@ -1,0 +1,253 @@
+@inherits StatusComponentBase
+@implements IDisposable
+@inject StarService Stars
+@inject BundleService Bundles
+@inject ConfirmService Confirm
+
+<div class="row g-2 mb-3">
+    @foreach (Star star in stars)
+    {
+        <div class="col-md-4 d-flex align-items-center gap-2">
+            <Check Label="@star.Name" Value="selected.Contains(star.Id)" Disabled="busy"
+                   ValueChanged="on => Toggle(star.Id, on)"/>
+            <span class="hn-conn hn-conn-inline @(star.Connected
+                                                    ? null
+                                                    : "hn-conn-down")" role="img"
+                  aria-label="@(star.Connected
+                                  ? "Connected"
+                                  : "Disconnected")"></span>
+        </div>
+    }
+    @if (stars.Count == 0)
+    {
+        <div class="col-12 text-body-secondary">No IntelliStar 2 Stars yet.</div>
+    }
+</div>
+<div class="d-flex flex-wrap column-gap-4 mb-3">
+    <Check Label="Apply After Staging" @bind-Value="apply" Disabled="busy"/>
+    <Check Label="Restart I2 Services" @bind-Value="restart" Disabled="busy"/>
+</div>
+<div class="d-flex flex-wrap align-items-center gap-2">
+    <button class="btn btn-primary" disabled="@(busy || selected.Count == 0)" @onclick="DeliverAsync">
+        Deliver to @Formatting.Plural(selected.Count, "Star")
+    </button>
+    @if (stars.Count > 0)
+    {
+        <button class="btn btn-secondary" disabled="@busy" @onclick="SelectConnected">Select Connected</button>
+    }
+    @if (cancel is not null)
+    {
+        <button class="btn btn-secondary" @onclick="() => cancel?.Cancel()">Cancel</button>
+    }
+    @if (progress is not null)
+    {
+        <span class="small text-body-secondary">@progress</span>
+    }
+</div>
+
+@if (Status is not null)
+{
+    <div class="mt-3">
+        <StatusAlert @bind-Message="Status" Error="StatusError"/>
+    </div>
+}
+
+@if (rows.Count > 0)
+{
+    <div class="table-responsive mt-3">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+            <tr>
+                <th>Star</th>
+                <th class="w-100">Status</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (DeliveryRow row in rows)
+            {
+                <tr class="@(row.Succeeded switch
+                           {
+                               true => "table-success",
+                               false => "table-danger",
+                               _ => null,
+                           })">
+                    <td class="text-nowrap">@row.Name</td>
+                    <td>
+                        @if (row.Percent is { } percent)
+                        {
+                            <div class="progress" role="progressbar" aria-label="Upload progress to @row.Name"
+                                 aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100">
+                                <div class="progress-bar"
+                                     style="width: @(percent)%"></div>
+                            </div>
+                        }
+                        else
+                        {
+                            @row.State
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+
+    private readonly HashSet<Guid> selected = [];
+
+    private bool apply, busy, restart;
+    private CancellationTokenSource? cancel;
+    private string? progress;
+    private List<DeliveryRow> rows = [];
+    private IReadOnlyList<Star> stars = [];
+
+    /// <summary>
+    ///     The ID of the draft to deliver.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public Guid BundleId { get; set; }
+
+    /// <summary>
+    ///     The draft name shown in messages.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string BundleName { get; set; } = "";
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Stars.Changed -= OnChanged;
+        cancel?.Cancel();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        Stars.Changed += OnChanged;
+        await LoadStarsAsync();
+    }
+
+    private async Task DeliverAsync()
+    {
+        if (busy) return;
+
+        List<Star> targets = [.. stars.Where(s => selected.Contains(s.Id))];
+        string steps = (apply, restart) switch
+        {
+            (true, true) => "applied, and their I2 services will be restarted. Presentations and data ingest will be interrupted until the services reinitialize",
+            (true, false) => "staged, then applied on its apply date",
+            (false, true) => "staged, and their I2 services will be restarted. Presentations and data ingest will be interrupted until the services reinitialize",
+            _ => "staged. It won't be applied until Apply StarBundle runs",
+        };
+        if (!await Confirm.ConfirmAsync(new ConfirmRequest("Deliver StarBundle",
+                $"{BundleName} will be delivered to {Formatting.Plural(targets.Count, "Star")} and {steps}.", "Deliver StarBundle",
+                restart)))
+            return;
+
+        (busy, Status, cancel) = (true, null, new CancellationTokenSource());
+        rows                   = targets.ConvertAll(s => new DeliveryRow(s.Id, s.Name));
+        string? path = null;
+        try
+        {
+            progress = $"Building {BundleName}...";
+            StateHasChanged();
+            (string fileName, path) = await Bundles.BuildAsync(BundleId, cancel.Token);
+            long size = new FileInfo(path).Length;
+            progress = $"Delivering {fileName} ({Formatting.Size(size)})...";
+            StateHasChanged();
+
+            await Parallel.ForEachAsync(rows, new ParallelOptions
+            {
+                MaxDegreeOfParallelism = 4,
+                CancellationToken      = cancel.Token,
+            }, (row, ct) => DeliverToAsync(row, fileName, path, size, ct));
+
+            int delivered = rows.Count(r => r.Succeeded == true);
+            SetStatus($"Delivered {fileName} to {delivered} of {Formatting.Plural(rows.Count, "Star")}.", delivered < rows.Count);
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus($"Delivery of {BundleName} cancelled.", true);
+        }
+        catch (Exception ex) when (ex is IOException or KeyNotFoundException)
+        {
+            SetStatus($"{BundleName} couldn't be built: {ex.Message}", true);
+        }
+        finally
+        {
+            if (path is not null) File.Delete(path);
+            foreach (DeliveryRow row in rows.Where(r => r.Succeeded is null)) row.State = "Cancelled";
+            (busy, progress) = (false, null);
+            cancel.Dispose();
+            cancel = null;
+        }
+    }
+
+    private async ValueTask DeliverToAsync(DeliveryRow row, string fileName, string path, long size, CancellationToken ct)
+    {
+        int shown = -1;
+        Progress<long> report = new(sent =>
+        {
+            int percent = (int)(sent * 100 / size);
+            if (percent == shown) return;
+
+            shown = percent;
+            if (percent < 100) row.Percent = percent;
+            else (row.Percent, row.State)  = (null, "Staging...");
+            _ = InvokeAsync(StateHasChanged);
+        });
+
+        row.State = "Uploading...";
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            ExecOutcome outcome = await Stars.DeliverBundleAsync(row.StarId, fileName, path, apply, restart, report, ct);
+            (row.Succeeded, row.State) = outcome.Success
+                ? (true, "Delivered")
+                : (false, outcome.Error ?? "");
+        }
+        catch (OperationCanceledException)
+        {
+            (row.Succeeded, row.State) = (false, "Cancelled");
+        }
+        catch (Exception ex)
+        {
+            (row.Succeeded, row.State) = (false, ex.Message);
+        }
+
+        row.Percent = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadStarsAsync() => stars = [.. (await Stars.GetStarsAsync()).Where(s => s.Model == StarModel.I2)];
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadStarsAsync();
+        StateHasChanged();
+    });
+
+    private void SelectConnected() => selected.UnionWith(stars.Where(s => s.Connected).Select(s => s.Id));
+
+    private void Toggle(Guid id, bool on) => _ = on
+        ? selected.Add(id)
+        : selected.Remove(id);
+
+    private sealed class DeliveryRow(Guid starId, string name)
+    {
+        public Guid StarId { get; } = starId;
+
+        public string Name { get; } = name;
+
+        public int? Percent { get; set; }
+
+        public string State { get; set; } = "Waiting";
+
+        public bool? Succeeded { get; set; }
+    }
+
+}

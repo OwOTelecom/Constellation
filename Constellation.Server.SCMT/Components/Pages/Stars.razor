@@ -1,0 +1,218 @@
+@page "/stars"
+@attribute [Authorize(Roles = ScmtAuth.Administrator)]
+@inherits StatusComponentBase
+@implements IDisposable
+@inject StarService StarService
+@inject ConfirmService Confirm
+
+<PageHeader Title="Stars"/>
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+
+<Card Title="All Stars" Flush>
+    <table class="table align-middle mb-0">
+        <thead>
+        <tr>
+            <th class="pe-0"></th>
+            <th class="text-nowrap">Name</th>
+            <th class="text-nowrap">Config</th>
+            <th class="text-nowrap">Last Update</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (Star star in stars)
+        {
+            bool dirty = !string.IsNullOrWhiteSpace(names[star.Id]) && names[star.Id] != star.Name;
+            <tr>
+                <td class="pe-0">
+                    <img src="@($"img/{star.Model.ToString().ToLowerInvariant()}.png")" alt="@star.Model"
+                         title="@star.Model" width="16" height="16" class="object-fit-contain d-block"/>
+                </td>
+                <td class="w-100">
+                    <div class="input-group input-group-sm flex-nowrap">
+                        <input class="form-control" aria-label="Name" maxlength="64" @bind="names[star.Id]"
+                               @bind:event="oninput"/>
+                        @if (dirty)
+                        {
+                            <button class="btn btn-secondary" @onclick="() => RenameAsync(star)">Rename</button>
+                        }
+                    </div>
+                </td>
+                <td>
+                    <IdBadge Id="@star.Settings.ConfigId"/>
+                </td>
+                <td class="text-nowrap">@Formatting.LocalOrNever(star.LastUpdate)</td>
+                <td>
+                    <div class="d-flex justify-content-end gap-1 text-nowrap">
+                        <a class="btn btn-sm btn-secondary" href="@($"stars/{star.Id}")">Open</a>
+                        @if (star.Model == StarModel.I2)
+                        {
+                            <a class="btn btn-sm btn-secondary" href="@($"stars/{star.Id}/receiver")" download>
+                                Download Receiver
+                            </a>
+                            <button class="btn btn-sm btn-secondary" @onclick="() => RegenerateKeyAsync(star)">
+                                New Key
+                            </button>
+                        }
+                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(star)">Delete</button>
+                    </div>
+                </td>
+            </tr>
+        }
+        @if (stars.Count == 0)
+        {
+            <tr>
+                <td colspan="5" class="text-body-secondary">No Stars yet.</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</Card>
+
+<Card Title="Add Star">
+    <EditForm Model="draft" OnValidSubmit="AddAsync" FormName="add-star">
+        <DataAnnotationsValidator/>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label" for="star-name">Name</label>
+                <InputText id="star-name" class="form-control" @bind-Value="draft.Name"/>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="star-model">Model</label>
+                <InputSelect id="star-model" class="form-select" @bind-Value="draft.Model">
+                    @foreach (StarModel model in Enum.GetValues<StarModel>())
+                    {
+                        <option value="@model">@model</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="star-config">Config</label>
+                <ConfigPicker Id="star-config" Value="@draft.ConfigId"
+                              ValueChanged="v => draft.ConfigId = v ?? string.Empty"/>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100" disabled="@adding">Add Star</button>
+            </div>
+        </div>
+        <ValidationSummary class="mt-2 mb-0"/>
+    </EditForm>
+</Card>
+
+@code {
+
+    private readonly Dictionary<Guid, string> names = [];
+
+    private bool adding;
+    private NewStar draft = new();
+    private IReadOnlyList<Star> stars = [];
+
+    /// <inheritdoc />
+    public void Dispose() => StarService.Changed -= OnChanged;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        StarService.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        if (adding) return;
+
+        adding = true;
+        try
+        {
+            Star star = await StarService.AddStarAsync(draft.Name.Trim(), draft.Model, draft.ConfigId);
+            draft = new NewStar();
+            SetStatus($"Added Star {star.Name}.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+        finally
+        {
+            adding = false;
+        }
+    }
+
+    private async Task DeleteAsync(Star star)
+    {
+        if (!await Confirm.ConfirmDeleteAsync($"Star {star.Name}", $"The Star record for {star.Name}, including its decoder, encoder and process settings, will be permanently removed. Its assigned configs are not affected.")) return;
+
+        try
+        {
+            await StarService.DeleteStarAsync(star.Id);
+            await LoadAsync();
+            SetStatus($"Deleted Star {star.Name}.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        IReadOnlyList<Star> loaded = await StarService.GetStarsAsync();
+        foreach (Star star in loaded)
+            if (!names.TryGetValue(star.Id, out string? name) || name == stars.FirstOrDefault(s => s.Id == star.Id)?.Name)
+                names[star.Id] = star.Name;
+        foreach (Guid id in names.Keys.Except(loaded.Select(s => s.Id)).ToList()) names.Remove(id);
+        stars = loaded;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private async Task RegenerateKeyAsync(Star star)
+    {
+        if (!await Confirm.ConfirmAsync(new ConfirmRequest("Generate New Key",
+                $"A new receiver key will be issued for {star.Name} and its current receiver will be disconnected. The receiver cannot reconnect until it is reinstalled from a newly downloaded package.",
+                "Generate New Key", true))) return;
+
+        await UpdateAsync(star, async () =>
+        {
+            await StarService.RegenerateKeyAsync(star.Id);
+            SetStatus($"Issued a new receiver key for {star.Name}. Download its receiver package again to reconnect it.");
+        });
+    }
+
+    private Task RenameAsync(Star star) => UpdateAsync(star, async () =>
+    {
+        string name = names[star.Id] = names[star.Id].Trim();
+        await StarService.UpdateStarAsync(star.Id, s => s.Name = name);
+        SetStatus($"Renamed {star.Name} to {name}.");
+    });
+
+    private async Task UpdateAsync(Star star, Func<Task> update)
+    {
+        try
+        {
+            await update();
+        }
+        catch (KeyNotFoundException)
+        {
+            SetStatus($"Star {star.Name} no longer exists.", true);
+        }
+    }
+
+    private sealed class NewStar
+    {
+        [Required]
+        [StringLength(64)]
+        public string Name { get; set; } = "";
+
+        [Required(ErrorMessage = "Select a config.")]
+        public string ConfigId { get; set; } = "";
+
+        public StarModel Model { get; set; } = StarModel.I2;
+    }
+
+}

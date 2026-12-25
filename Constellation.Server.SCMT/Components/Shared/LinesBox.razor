@@ -1,0 +1,20 @@
+<textarea class="form-control font-monospace small" rows="@Math.Max(2, Value.Length + 1)" spellcheck="false"
+          placeholder="One option per line..."
+          value="@string.Join('\n', Value)"
+          @onchange="e => ValueChanged.InvokeAsync((e.Value?.ToString() ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))"></textarea>
+
+@code {
+
+    /// <summary>
+    ///     The lines of text.
+    /// </summary>
+    [Parameter]
+    public string[] Value { get; set; } = [];
+
+    /// <summary>
+    ///     The callback raised with the trimmed, non-empty lines after an edit.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string[]> ValueChanged { get; set; }
+
+}

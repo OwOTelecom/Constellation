@@ -1,0 +1,792 @@
+@page "/bundles/{Id:guid}"
+@attribute [Authorize(Roles = ScmtAuth.Administrator)]
+@using System.Text
+@using System.Xml
+@using System.Xml.Linq
+@using Constellation.Server.SCMT.Archives
+@using Constellation.Server.SCMT.Endpoints
+@using Formatting = Formatting
+@inherits StatusComponentBase
+@implements IDisposable
+@inject BundleService Bundles
+@inject ConfirmService Confirm
+@inject NavigationManager Navigation
+
+@if (bundle is null)
+{
+    <PageHeader Title="StarBundle"/>
+    @if (loaded)
+    {
+        <Card Title="StarBundle Not Found">This StarBundle doesn't exist or was removed.</Card>
+    }
+    return;
+}
+
+<PageHeader Title="@bundle.Name"/>
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+
+<Card Title="StarBundle">
+    <div class="row g-3 align-items-end mb-3">
+        <Field Label="Name">
+            <input class="form-control" maxlength="@BundleService.MaxNameLength" @bind="name"/>
+        </Field>
+        <Field Label="Type">
+            <select class="form-select" @bind="type">
+                @foreach (StarBundleType value in Enum.GetValues<StarBundleType>())
+                {
+                    <option value="@value">@value</option>
+                }
+            </select>
+        </Field>
+        <Field Label="Apply Date">
+            <input class="form-control" type="date" @bind="applyDate"/>
+        </Field>
+        <Field Label="Star Flag">
+            <input class="form-control" placeholder="All Stars" spellcheck="false" @bind="starFlags"/>
+        </Field>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button class="btn btn-primary" disabled="@busy" @onclick="SavePropertiesAsync">Save StarBundle</button>
+        <a class="btn btn-secondary" href="@($"bundles/{Id}/export")" download>Download ZIP</a>
+        <button class="btn btn-secondary" disabled="@busy" @onclick="DuplicateAsync">Duplicate</button>
+        <a class="btn btn-secondary" href="bundles">Back to StarBundles</a>
+    </div>
+</Card>
+
+<div class="btn-group hn-tabs" role="tablist">
+    @foreach ((string key, string label) in Tabs)
+    {
+        <button type="button" role="tab" aria-selected="@(tab == key)"
+                class="btn btn-secondary @(tab == key
+                                             ? "active"
+                                             : null)" @onclick="() => tab = key">@label</button>
+    }
+</div>
+
+@if (tab == "files")
+{
+    <Card Title="@($"Files ({bundle.Files.Count:N0})")" Flush>
+        <div class="card-body d-flex flex-wrap flex-md-nowrap align-items-center gap-2 py-2">
+            <nav class="flex-grow-1 hn-fs-path" aria-label="Folder">
+                <ol class="breadcrumb mb-0">
+                    @foreach ((string segment, string path) in Crumbs())
+                    {
+                        if (path == folder)
+                        {
+                            <li class="breadcrumb-item" aria-current="page">@segment</li>
+                        }
+                        else
+                        {
+                            <li class="breadcrumb-item">
+                                <a href="@FolderUrl(path)">@segment</a>
+                            </li>
+                        }
+                    }
+                </ol>
+            </nav>
+            <input class="form-control form-control-sm w-auto" type="search" aria-label="Search" placeholder="Search…"
+                   autocomplete="off"
+                   spellcheck="false" @bind="query" @bind:event="oninput" @bind:after="Relist"/>
+        </div>
+        @if (selectedFiles.Count + selectedFolders.Count > 0)
+        {
+            <div class="card-body border-top">
+                <div class="row g-2 align-items-end mb-3">
+                    <Field Label="Move To" Class="col-md-4">
+                        <input class="form-control" placeholder="Top level" spellcheck="false" @bind="moveTarget"/>
+                    </Field>
+                    <div class="col-md-2">
+                        <button class="btn btn-secondary w-100" disabled="@busy" @onclick="MoveSelectionAsync">Move
+                        </button>
+                    </div>
+                    <Field Label="Star Flag" Class="col-md-4">
+                        <input class="form-control" placeholder="All Stars" spellcheck="false" @bind="selectionFlags"/>
+                    </Field>
+                    <div class="col-md-2">
+                        <button class="btn btn-secondary w-100" disabled="@busy" @onclick="SetSelectionFlagsAsync">Set
+                            Flag
+                        </button>
+                    </div>
+                    @if (selectedFiles.Count == 0 && selectedFolders.Count == 1)
+                    {
+                        <Field Label="Rename To" Class="col-md-4">
+                            <input class="form-control" spellcheck="false" @bind="renameTo" @bind:event="oninput"/>
+                        </Field>
+                        <div class="col-md-2">
+                            <button class="btn btn-secondary w-100"
+                                    disabled="@(busy || !BundleService.IsValidName(renameTo?.Trim() ?? ""))"
+                                    @onclick="RenameSelectionAsync">Rename
+                            </button>
+                        </div>
+                    }
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button class="btn btn-secondary" disabled="@busy"
+                            @onclick="() => MarkForDeletionAsync(SelectedDestinations())">
+                        Delete on Stars
+                    </button>
+                    <button class="btn btn-danger" disabled="@busy"
+                            @onclick="() => RemoveAsync(SelectedDestinations())">
+                        Remove from Bundle
+                    </button>
+                    <button class="btn btn-secondary" @onclick="ClearSelection">Clear Selection</button>
+                    <span class="ms-auto small text-body-secondary">
+                        @Formatting.Plural(SelectedDestinations().Count, "file") selected.
+                    </span>
+                </div>
+            </div>
+        }
+        <div class="table-responsive hn-config-items pe-0">
+            <table class="table align-middle mb-0 text-nowrap">
+                <thead>
+                <tr>
+                    <th class="pe-0">
+                        <input class="form-check-input" type="checkbox" aria-label="Select all" checked="@AllSelected"
+                               @onchange="e => SelectAll(e.Value is true)"/>
+                    </th>
+                    <th class="w-100">Name</th>
+                    <th>Action</th>
+                    <th>Size</th>
+                    <th>Star Flag</th>
+                </tr>
+                </thead>
+                <tbody>
+                @if (folder.Length > 0 && !Searching)
+                {
+                    <tr>
+                        <td class="pe-0"></td>
+                        <td colspan="4">
+                            <a class="hn-fs-name hn-fs-folder" href="@FolderUrl(Parent(folder))"
+                               aria-label="Parent folder">
+                                <span>..</span>
+                            </a>
+                        </td>
+                    </tr>
+                }
+                @foreach (FolderRow row in listing.Folders)
+                {
+                    <tr class="@(selectedFolders.Contains(row.Path)
+                                   ? "table-active"
+                                   : null)">
+                        <td class="pe-0">
+                            <input class="form-check-input" type="checkbox" aria-label="Select @row.Name"
+                                   checked="@selectedFolders.Contains(row.Path)"
+                                   @onchange="e => Toggle(selectedFolders, row.Path, e.Value is true)"/>
+                        </td>
+                        <td class="hn-config-name">
+                            <a class="hn-fs-name hn-fs-folder" href="@FolderUrl(row.Path)"><span>@row.Name</span></a>
+                        </td>
+                        <td></td>
+                        <td>@(row.Size == 0
+                                ? "-"
+                                : Formatting.Size(row.Size))</td>
+                        <td></td>
+                    </tr>
+                }
+                @foreach (BundleFile file in listing.Files)
+                {
+                    <tr class="@(selectedFiles.Contains(file.Destination) ||
+                               opened is not null && BundleService.SamePath(opened, file.Destination)
+                                   ? "table-active"
+                                   : null)">
+                        <td class="pe-0">
+                            <input class="form-check-input" type="checkbox" aria-label="Select @file.Name"
+                                   checked="@selectedFiles.Contains(file.Destination)"
+                                   @onchange="e => Toggle(selectedFiles, file.Destination, e.Value is true)"/>
+                        </td>
+                        <td class="hn-config-name">
+                            <button type="button" class="hn-fs-name @(file.IsDelete
+                                                                        ? "hn-fs-deleted"
+                                                                        : null)" @onclick="() => OpenAsync(file)">
+                                <span>@file.Name</span>
+                                @if (Searching)
+                                {
+                                    <small class="hn-fs-where">@(Parent(file.Destination) is { Length: > 0 } where
+                                            ? where
+                                            : bundle.Name)</small>
+                                }
+                            </button>
+                        </td>
+                        <td>
+                            @if (file.IsDelete)
+                            {
+                                <StatusPill Text="Delete" Style="danger"/>
+                            }
+                            else
+                            {
+                                <StatusPill Text="Add" Style="success"/>
+                            }
+                        </td>
+                        <td>@(file.IsDelete
+                                ? "-"
+                                : Formatting.Size(file.Size))</td>
+                        <td>@(file.Action.StarFlags ?? "All Stars")</td>
+                    </tr>
+                }
+                @if (listing.Folders.Count + listing.Files.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-body-secondary">
+                            @(Searching
+                                ? "No files match your search."
+                                : "No files exist in the directory.")
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (listing.Hidden > 0)
+        {
+            <div class="card-body small text-body-secondary border-top">@($"{listing.Hidden:N0} more not shown.")</div>
+        }
+        <div class="card-body border-top">
+            <div class="row g-2 align-items-end">
+                <Field Label="New Folder" Class="col-md-4">
+                    <input class="form-control" @bind="newFolder" @bind:event="oninput"/>
+                </Field>
+                <div class="col-md-2">
+                    <button class="btn btn-secondary w-100"
+                            disabled="@(!BundleService.IsValidName(newFolder?.Trim() ?? ""))"
+                            @onclick="CreateFolder">Add Folder
+                    </button>
+                </div>
+                <Field Label="Delete on Stars" Class="col-md-4">
+                    <input class="form-control" placeholder="File name" spellcheck="false"
+                           @bind="deletePath" @bind:event="oninput"/>
+                </Field>
+                <div class="col-md-2">
+                    <button class="btn btn-secondary w-100" disabled="@(busy || string.IsNullOrWhiteSpace(deletePath))"
+                            @onclick="DeletePathAsync">Add Deletion
+                    </button>
+                </div>
+            </div>
+        </div>
+    </Card>
+
+    @if (OpenedFile is { } detail)
+    {
+        <Card Title="@detail.Name">
+            @{ bool previewed = BundleEndpoints.HasPreview(detail); }
+            <div class="row g-3 mb-3">
+                @if (previewed)
+                {
+                    <div class="col-md-4">
+                        <img class="hn-preview d-block"
+                             src="@($"bundles/{Id}/preview?path={Uri.EscapeDataString(detail.Destination)}&v={detail.Action.Source}")"
+                             alt="Preview of @detail.Name"/>
+                    </div>
+                }
+                <div class="col">
+                    <div class="row g-3">
+                        <Field Label="Path" Class="@(previewed
+                                                       ? "col-12"
+                                                       : "col-md-6")">
+                            <input class="form-control font-monospace" spellcheck="false" @bind="fileDestination"/>
+                        </Field>
+                        <Field Label="Star Flag" Class="@(previewed
+                                                            ? "col-md-6"
+                                                            : "col-md-3")">
+                            <input class="form-control" placeholder="All Stars" spellcheck="false" @bind="fileFlags"/>
+                        </Field>
+                        <Field Label="Version" Class="@(previewed
+                                                          ? "col-md-6"
+                                                          : "col-md-3")">
+                            <input class="form-control" placeholder="None" readonly value="@detail.Action.Version"/>
+                        </Field>
+                        <Field Label="@(detail.IsDelete
+                                          ? "Upload Content"
+                                          : "Replace File")" Class="@(previewed
+                                                                        ? "col-12"
+                                                                        : "col-md-6")">
+                            <InputFile @key="replaceKey" class="form-control" disabled="@busy" OnChange="ReplaceAsync"/>
+                        </Field>
+                    </div>
+                </div>
+            </div>
+            @if (text is not null)
+            {
+                <div class="mb-3">
+                    <textarea class="form-control font-monospace small"
+                              rows="@Math.Clamp(text.Count(c => c == '\n') + 2, 4, 18)"
+                              spellcheck="false" aria-label="Contents" @bind="text"></textarea>
+                    @if (textError is not null)
+                    {
+                        <div class="text-danger small mt-1">@textError</div>
+                    }
+                </div>
+            }
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <button class="btn btn-primary" disabled="@busy" @onclick="SaveAsync">Save File</button>
+                <button class="btn btn-secondary" @onclick="Close">Close</button>
+                @if (!detail.IsDelete)
+                {
+                    <a class="btn btn-secondary"
+                       href="@($"bundles/{Id}/file?path={Uri.EscapeDataString(detail.Destination)}")"
+                       download>Download</a>
+                    <button class="btn btn-secondary" disabled="@busy"
+                            @onclick="() => MarkForDeletionAsync([detail.Destination])">
+                        Delete on Stars
+                    </button>
+                }
+                <button class="btn btn-danger" disabled="@busy" @onclick="() => RemoveAsync([detail.Destination])">
+                    Remove from Bundle
+                </button>
+            </div>
+        </Card>
+    }
+}
+
+@if (tab == "upload")
+{
+    <BundleUploads BundleId="Id" Folder="@folder"/>
+}
+
+<div hidden="@(tab != "deliver")">
+    <Card Title="Deliver to Stars">
+        <BundleDelivery BundleId="Id" BundleName="@bundle.Name"/>
+    </Card>
+</div>
+
+@code {
+
+    private const int MaxRows = 1000;
+
+    private static readonly (string Key, string Label)[] Tabs = [("files", "Files"), ("upload", "Upload"), ("deliver", "Deliver")];
+
+    private static readonly string[] TextExtensions =
+    [
+        ".xml", ".py", ".ps1", ".include", ".txt", ".cfg", ".ini", ".json", ".csv", ".bat", ".cmd", ".xsl", ".xslt", ".htm", ".html",
+    ];
+
+    private readonly HashSet<string> pendingFolders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> selectedFiles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> selectedFolders = new(StringComparer.OrdinalIgnoreCase);
+
+    private DateOnly applyDate;
+    private BundleDraft? bundle;
+    private bool busy, loaded, textCrLf;
+    private string? deletePath, moveTarget, newFolder, opened, query, renameTo, selectionFlags, starFlags, text, textError;
+    private string? fileDestination, fileFlags, savedText;
+    private string folder = "";
+    private Listing listing = new([], [], 0);
+    private Guid? loadedId;
+    private string name = "", tab = "files";
+    private int replaceKey;
+    private Encoding textEncoding = null!;
+    private StarBundleType type;
+
+    /// <summary>
+    ///     The ID of the draft to edit.
+    /// </summary>
+    [Parameter]
+    public Guid Id { get; set; }
+
+    /// <summary>
+    ///     The folder to open from the query string, or <see langword="null" /> for the top level.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "folder")]
+    public string? Folder { get; set; }
+
+    private bool AllSelected => listing.Folders.Count + listing.Files.Count > 0 &&
+                                listing.Folders.All(f => selectedFolders.Contains(f.Path)) &&
+                                listing.Files.All(f => selectedFiles.Contains(f.Destination));
+
+    private BundleFile? OpenedFile => opened is null
+        ? null
+        : bundle?.Files.FirstOrDefault(f => BundleService.SamePath(f.Destination, opened));
+
+    private bool Searching => !string.IsNullOrWhiteSpace(query);
+
+    /// <inheritdoc />
+    public void Dispose() => Bundles.Changed -= OnChanged;
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => Bundles.Changed += OnChanged;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedId != Id)
+        {
+            (loadedId, loaded, Status, opened, text) = (Id, false, null, null, null);
+            bundle                                   = await Bundles.GetBundleAsync(Id);
+            pendingFolders.Clear();
+            ResetProperties();
+            loaded = true;
+        }
+
+        folder = BundleService.NormalizePath(Folder) ?? "";
+        query  = null;
+        ClearSelection();
+        Relist();
+    }
+
+    private void ClearSelection()
+    {
+        selectedFiles.Clear();
+        selectedFolders.Clear();
+        (moveTarget, renameTo, selectionFlags) = (null, null, null);
+    }
+
+    private void Close() => (opened, text, textError) = (null, null, null);
+
+    private void CreateFolder()
+    {
+        string? created = BundleService.NormalizePath(BundleService.Combine(folder, newFolder?.Trim() ?? ""));
+        if (created is null) return;
+
+        pendingFolders.Add(created);
+        newFolder = null;
+        Navigation.NavigateTo(FolderUrl(created));
+    }
+
+    private IEnumerable<(string Segment, string Path)> Crumbs()
+    {
+        yield return (bundle!.Name, "");
+
+        if (folder.Length == 0) yield break;
+
+        string[] parts = folder.Split('\\');
+        for (int i = 0; i < parts.Length; i++) yield return (parts[i], string.Join('\\', parts[..(i + 1)]));
+    }
+
+    private Task DeletePathAsync()
+    {
+        string? path = BundleService.NormalizePath(BundleService.Combine(folder, deletePath ?? ""));
+        if (path is null)
+        {
+            SetStatus($"{deletePath} isn't a valid file name.", true);
+            return Task.CompletedTask;
+        }
+
+        deletePath = null;
+        return MarkForDeletionAsync([path]);
+    }
+
+    private async Task DuplicateAsync()
+    {
+        if (busy) return;
+
+        busy = true;
+        try
+        {
+            string copy = $"Copy of {bundle!.Name}";
+            Guid id = await Bundles.DuplicateAsync(Id, copy[..Math.Min(copy.Length, BundleService.MaxNameLength)]);
+            Navigation.NavigateTo($"bundles/{id}");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or KeyNotFoundException)
+        {
+            SetStatus($"Couldn't duplicate {bundle!.Name}: {ex.Message}", true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task EditAsync(Func<Task<string?>> edit)
+    {
+        if (busy) return;
+
+        busy = true;
+        try
+        {
+            if (await edit() is { } message) SetStatus(message);
+            bundle = await Bundles.GetBundleAsync(Id);
+            Relist();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or KeyNotFoundException or InvalidDataException)
+        {
+            SetStatus(ex.Message, true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private IEnumerable<BundleFile> FilesUnder(string path) => bundle!.Files.Where(f => BundleService.IsWithin(f.Destination, path));
+
+    private string FolderUrl(string path) => path.Length == 0
+        ? $"bundles/{Id}"
+        : $"bundles/{Id}?folder={Uri.EscapeDataString(path)}";
+
+    private Task MarkForDeletionAsync(IReadOnlyCollection<string> destinations) => EditAsync(async () =>
+    {
+        HashSet<string> marking = new(destinations, StringComparer.OrdinalIgnoreCase);
+        int bundled = bundle!.Files.Count(f => !f.IsDelete && marking.Contains(f.Destination));
+        if (bundled > 0 &&
+            !await Confirm.ConfirmAsync(new ConfirmRequest("Delete on Stars",
+                $"{Formatting.Plural(bundled, "file")} will be removed from {bundle.Name} and replaced with deletions. Stars that apply this StarBundle will delete {(bundled == 1 ? "it" : "them")}.",
+                "Delete on Stars", true)))
+            return null;
+
+        int count = await Bundles.MarkForDeletionAsync(Id, destinations);
+        ClearSelection();
+        return $"{Formatting.Plural(count, "file")} will be deleted on Stars that apply {bundle.Name}.";
+    });
+
+    private void MovePending(string from, string to)
+    {
+        foreach (string pending in pendingFolders.Where(p => BundleService.SamePath(p, from) || BundleService.IsWithin(p, from)).ToList())
+        {
+            pendingFolders.Remove(pending);
+            pendingFolders.Add(to + pending[from.Length..]);
+        }
+    }
+
+    private Task MoveSelectionAsync() => EditAsync(async () =>
+    {
+        string target = string.IsNullOrWhiteSpace(moveTarget)
+            ? ""
+            : BundleService.NormalizePath(moveTarget) ?? throw new InvalidOperationException($"{moveTarget} isn't a valid folder.");
+        Dictionary<string, string> moves = new(StringComparer.OrdinalIgnoreCase);
+        List<(string From, string To)> folders = [];
+        foreach (string path in selectedFiles) moves[path] = BundleService.Combine(target, LastSegment(path));
+        foreach (string path in selectedFolders)
+        {
+            if (BundleService.SamePath(target, path) || BundleService.IsWithin(target, path))
+                throw new InvalidOperationException($"{path} can't be moved into itself.");
+
+            foreach (BundleFile file in FilesUnder(path))
+                moves[file.Destination] = BundleService.Combine(target, LastSegment(path) + file.Destination[path.Length..]);
+            folders.Add((path, BundleService.Combine(target, LastSegment(path))));
+        }
+
+        int count = await Bundles.MoveAsync(Id, moves);
+        foreach ((string from, string to) in folders) MovePending(from, to);
+        ClearSelection();
+        return $"Moved {Formatting.Plural(count, "file")} to {(target.Length == 0 ? "the top level" : target)}.";
+    });
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        bundle = await Bundles.GetBundleAsync(Id);
+        if (bundle is not null)
+        {
+            HashSet<string> paths = new(bundle.Files.Select(f => f.Destination), StringComparer.OrdinalIgnoreCase);
+            selectedFiles.IntersectWith(paths);
+            selectedFolders.RemoveWhere(f => !pendingFolders.Contains(f) && !paths.Any(p => BundleService.IsWithin(p, f)));
+            if (opened is not null && !paths.Contains(opened)) Close();
+            Relist();
+        }
+
+        StateHasChanged();
+    });
+
+    private async Task OpenAsync(BundleFile file)
+    {
+        (opened, fileDestination, fileFlags, text, textError) = (file.Destination, file.Destination, file.Action.StarFlags, null, null);
+        if (file.IsDelete ||
+            file.Size > 4 * 1024 * 1024 ||
+            !TextExtensions.Contains(Path.GetExtension(file.Name), StringComparer.OrdinalIgnoreCase) ||
+            await Bundles.OpenFileAsync(Id, file.Destination) is not var (_, content)) return;
+
+        await using (content)
+        {
+            using StreamReader reader = new(content, new UTF8Encoding(false), true);
+            text         = await reader.ReadToEndAsync();
+            savedText    = text;
+            textEncoding = reader.CurrentEncoding;
+            textCrLf     = HeadendArchive.IsCrLf(text);
+        }
+    }
+
+    private void Relist()
+    {
+        if (bundle is null) return;
+
+        if (Searching)
+        {
+            string search = query!.Trim();
+            List<BundleFile> matches = [.. bundle.Files.Where(f => f.Destination.Contains(search, StringComparison.OrdinalIgnoreCase))];
+            listing = new Listing([], matches.GetRange(0, Math.Min(matches.Count, MaxRows)), Math.Max(0, matches.Count - MaxRows));
+            return;
+        }
+
+        string prefix = folder.Length == 0
+            ? ""
+            : folder + '\\';
+        Dictionary<string, FolderRow> folders = new(StringComparer.OrdinalIgnoreCase);
+        List<BundleFile> files = [];
+        foreach (BundleFile file in bundle.Files)
+        {
+            if (!file.Destination.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+
+            string rest = file.Destination[prefix.Length..];
+            int slash = rest.IndexOf('\\');
+            if (slash < 0)
+            {
+                files.Add(file);
+                continue;
+            }
+
+            string child = rest[..slash];
+            FolderRow row = folders.GetValueOrDefault(child) ?? new FolderRow(child, prefix + child, 0);
+            folders[child] = row with
+            {
+                Size = row.Size + file.Size,
+            };
+        }
+
+        foreach (string pending in pendingFolders.Where(p => BundleService.SamePath(Parent(p), folder)))
+            folders.TryAdd(LastSegment(pending), new FolderRow(LastSegment(pending), pending, 0));
+
+        List<FolderRow> sortedFolders = [.. folders.Values.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)];
+        List<BundleFile> sortedFiles = [.. files.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)];
+        int shownFolders = Math.Min(sortedFolders.Count, MaxRows), shownFiles = Math.Min(sortedFiles.Count, MaxRows - shownFolders);
+        listing = new Listing(sortedFolders.GetRange(0, shownFolders), sortedFiles.GetRange(0, shownFiles),
+            sortedFolders.Count + sortedFiles.Count - shownFolders - shownFiles);
+    }
+
+    private Task RemoveAsync(IReadOnlyCollection<string> destinations) => EditAsync(async () =>
+    {
+        if (!await Confirm.ConfirmAsync(new ConfirmRequest("Remove from Bundle",
+                $"{Formatting.Plural(destinations.Count, "file")} will be removed from {bundle!.Name}. Stars that have already received {(destinations.Count == 1 ? "it" : "them")} will not be affected.",
+                "Remove from Bundle", true)))
+            return null;
+
+        int count = await Bundles.RemoveAsync(Id, destinations);
+        ClearSelection();
+        return $"Removed {Formatting.Plural(count, "file")} from {bundle.Name}.";
+    });
+
+    private Task RenameSelectionAsync() => EditAsync(async () =>
+    {
+        string newName = renameTo?.Trim() ?? "";
+        Dictionary<string, string> moves = new(StringComparer.OrdinalIgnoreCase);
+        (string From, string To)? renamed = null;
+        if (selectedFiles.FirstOrDefault() is { } path) moves[path] = BundleService.Combine(Parent(path), newName);
+        else
+        {
+            string from = selectedFolders.First(), to = BundleService.Combine(Parent(from), newName);
+            foreach (BundleFile file in FilesUnder(from)) moves[file.Destination] = to + file.Destination[from.Length..];
+            renamed = (from, to);
+        }
+
+        await Bundles.MoveAsync(Id, moves);
+        if (renamed is var (oldPath, newPath)) MovePending(oldPath, newPath);
+        ClearSelection();
+        return $"Renamed to {newName}.";
+    });
+
+    private async Task ReplaceAsync(InputFileChangeEventArgs e)
+    {
+        string destination = opened!;
+        await EditAsync(async () =>
+        {
+            await Bundles.AddFilesAsync(Id, [new BundleUpload(destination, () => e.File.OpenReadStream(BundleUploads.MaxFileSize))],
+                CancellationToken.None);
+            return $"Replaced the content of {destination} with {e.File.Name}.";
+        });
+        replaceKey++;
+        if (OpenedFile is { } file) await OpenAsync(file);
+    }
+
+    private void ResetProperties()
+    {
+        if (bundle is null) return;
+
+        (name, type, applyDate, starFlags) = (bundle.Name, bundle.Type, bundle.ApplyDate, bundle.StarFlags);
+    }
+
+    private async Task SaveAsync()
+    {
+        await SaveFileAsync();
+        if (!StatusError && text is not null && text != savedText)
+        {
+            await SaveTextAsync();
+            if (!StatusError && textError is null) savedText = text;
+        }
+    }
+
+    private Task SaveFileAsync() => EditAsync(async () =>
+    {
+        string destination = BundleService.NormalizePath(fileDestination) ??
+                             throw new InvalidOperationException($"{fileDestination} isn't a valid path.");
+        await Bundles.UpdateFileAsync(Id, opened!, destination, fileFlags);
+        opened = destination;
+        return $"{destination} saved.";
+    });
+
+    private Task SavePropertiesAsync() => EditAsync(async () =>
+    {
+        await Bundles.SavePropertiesAsync(Id, name, type, applyDate, starFlags);
+        bundle = await Bundles.GetBundleAsync(Id);
+        ResetProperties();
+        return $"StarBundle {name} saved.";
+    });
+
+    private async Task SaveTextAsync()
+    {
+        string destination = opened!;
+        textError = null;
+        if (Path.GetExtension(destination).Equals(".xml", StringComparison.OrdinalIgnoreCase))
+            try
+            {
+                _ = XDocument.Parse(text!);
+            }
+            catch (XmlException ex)
+            {
+                textError = $"XML contents are invalid: {ex.Message}";
+                SetStatus($"{destination} was not saved because the XML contents are invalid.", true);
+                return;
+            }
+
+        string normalized = text!.Replace("\r\n", "\n");
+        byte[] content =
+        [
+            .. textEncoding.GetPreamble(), .. textEncoding.GetBytes(textCrLf
+                ? normalized.Replace("\n", "\r\n")
+                : normalized),
+        ];
+        await EditAsync(async () =>
+        {
+            await Bundles.AddFilesAsync(Id, [new BundleUpload(destination, () => new MemoryStream(content, false))],
+                CancellationToken.None);
+            return $"{destination} saved.";
+        });
+    }
+
+    private void SelectAll(bool on)
+    {
+        foreach (FolderRow row in listing.Folders) Toggle(selectedFolders, row.Path, on);
+        foreach (BundleFile file in listing.Files) Toggle(selectedFiles, file.Destination, on);
+    }
+
+    private IReadOnlyCollection<string> SelectedDestinations()
+    {
+        HashSet<string> destinations = new(selectedFiles, StringComparer.OrdinalIgnoreCase);
+        foreach (string path in selectedFolders) destinations.UnionWith(FilesUnder(path).Select(f => f.Destination));
+        return destinations;
+    }
+
+    private Task SetSelectionFlagsAsync() => EditAsync(async () =>
+    {
+        int count = await Bundles.SetStarFlagsAsync(Id, SelectedDestinations(), selectionFlags);
+        string flag = string.IsNullOrWhiteSpace(selectionFlags)
+            ? "every Star"
+            : $"Stars flagged {selectionFlags.Trim()}";
+        ClearSelection();
+        return $"{Formatting.Plural(count, "file")} will be delivered to {flag}.";
+    });
+
+    private static string LastSegment(string path) => path[(path.LastIndexOf('\\') + 1)..];
+
+    private static string Parent(string path) => path.LastIndexOf('\\') is var slash and >= 0
+        ? path[..slash]
+        : "";
+
+    private static void Toggle(HashSet<string> set, string value, bool on)
+    {
+        if (on) set.Add(value);
+        else set.Remove(value);
+    }
+
+    private sealed record FolderRow(string Name, string Path, long Size);
+
+    private sealed record Listing(List<FolderRow> Folders, List<BundleFile> Files, int Hidden);
+
+}

@@ -1,0 +1,33 @@
+@if (Message is not null)
+{
+    <div class="alert alert-@(Error
+                                ? "danger"
+                                : "success") alert-dismissible mb-0">
+        @Message
+        <button type="button" class="btn-close" aria-label="Close" @onclick="DismissAsync"></button>
+    </div>
+}
+
+@code {
+
+    /// <summary>
+    ///     The message to show, or <see langword="null" /> to hide the alert.
+    /// </summary>
+    [Parameter]
+    public string? Message { get; set; }
+
+    /// <summary>
+    ///     The callback raised with <see langword="null" /> when the user dismisses the alert.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string?> MessageChanged { get; set; }
+
+    /// <summary>
+    ///     Whether the message reports an error.
+    /// </summary>
+    [Parameter]
+    public bool Error { get; set; }
+
+    private Task DismissAsync() => MessageChanged.InvokeAsync(null);
+
+}

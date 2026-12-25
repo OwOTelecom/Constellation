@@ -1,0 +1,18 @@
+<span class="badge text-bg-light border font-monospace fw-normal @Class">@Id</span>
+
+@code {
+
+    /// <summary>
+    ///     The ID to show.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Id { get; set; } = "";
+
+    /// <summary>
+    ///     Extra CSS classes, or <see langword="null" /> for none.
+    /// </summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+}

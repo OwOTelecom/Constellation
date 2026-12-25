@@ -1,0 +1,18 @@
+<span class="hn-status hn-status-@Style">@Text</span>
+
+@code {
+
+    /// <summary>
+    ///     The text of the pill.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Text { get; set; } = "";
+
+    /// <summary>
+    ///     The style name, such as <c>success</c> or <c>danger</c>.
+    /// </summary>
+    [Parameter]
+    public string Style { get; set; } = "secondary";
+
+}

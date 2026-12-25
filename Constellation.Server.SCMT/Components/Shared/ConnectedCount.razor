@@ -1,0 +1,26 @@
+@if (Total > 0)
+{
+    <span class="hn-select-status @(Connected >= Total
+                                      ? "hn-status-up"
+                                      : "hn-status-down")">@Connected / @Total</span>
+}
+else
+{
+    <span>None</span>
+}
+
+@code {
+
+    /// <summary>
+    ///     The number of connected Stars.
+    /// </summary>
+    [Parameter]
+    public int Connected { get; set; }
+
+    /// <summary>
+    ///     The total number of Stars.
+    /// </summary>
+    [Parameter]
+    public int Total { get; set; }
+
+}

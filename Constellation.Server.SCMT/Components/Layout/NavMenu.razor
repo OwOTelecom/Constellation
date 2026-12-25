@@ -1,0 +1,13 @@
+<header class="hn-nav">
+    <nav class="hn-links" aria-label="Main">
+        <NavLink href="" Match="NavLinkMatch.All">Home</NavLink>
+        <AuthorizeView Roles="@ScmtAuth.Administrator">
+            <NavLink href="stars">Stars</NavLink>
+            <NavLink href="bundles">StarBundles</NavLink>
+            <NavLink href="configs">Configs</NavLink>
+            <NavLink href="feeds">Feeds</NavLink>
+            <NavLink href="users">Users</NavLink>
+        </AuthorizeView>
+        <NavLink href="account">My Account</NavLink>
+    </nav>
+</header>

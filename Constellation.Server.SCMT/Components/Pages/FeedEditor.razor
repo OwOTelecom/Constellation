@@ -1,0 +1,909 @@
+@page "/feeds/{Id:guid}"
+@attribute [Authorize(Roles = ScmtAuth.Administrator)]
+@inherits StatusComponentBase
+@using Constellation.Core.Shared
+@using Constellation.Core.Shared.Configuration
+@implements IDisposable
+@inject FeedService Feeds
+@inject StarService Stars
+@inject ConfirmService Confirm
+
+@if (feed is null || s is null)
+{
+    <PageHeader Title="Feed"/>
+    @if (loaded)
+    {
+        <Card Title="Feed Not Found">This feed doesn't exist or was removed.</Card>
+    }
+    return;
+}
+
+<PageHeader Title="@feed.Name"/>
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+
+<Card Title="Feed">
+    <div class="row g-3 align-items-end mb-3">
+        <Field Label="Name" Class="col-md-6">
+            <input class="form-control" maxlength="64" @bind="name"/>
+        </Field>
+        <div class="col-md-3 pb-2">
+            <Check Label="Enabled" @bind-Value="enabled"/>
+        </div>
+        <div class="col-md-3 pb-2 text-md-end">
+            <StatusPill Text="@Live.Text" Style="@Live.Style"/>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button class="btn btn-primary" disabled="@busy" @onclick="SaveAsync">Save Feed</button>
+        <button class="btn btn-secondary" disabled="@(busy || !feed.Enabled)" @onclick="RestartAsync">
+            Restart Encoder
+        </button>
+        <a class="btn btn-secondary" href="feeds">Back to Feeds</a>
+    </div>
+</Card>
+
+<FeedControl Feed="feed" Assigned="Receiving.Count()" OnError="message => SetStatus(message, true)"/>
+
+<div class="btn-group hn-tabs" role="tablist">
+    @foreach ((string key, string label) in Tabs)
+    {
+        <button type="button" role="tab" aria-selected="@(tab == key)"
+                class="btn btn-secondary @(tab == key
+                                             ? "active"
+                                             : null)" @onclick="() => tab = key">@label</button>
+    }
+</div>
+
+@if (tab == "stars")
+{
+    <Card Title="Stars Receiving This Feed">
+        <div class="row g-2 mb-3">
+            @foreach (Star star in stars.Where(x => x.Model == StarModel.I2))
+            {
+                <div class="col-md-4 d-flex align-items-center gap-2">
+                    <Check Label="@star.Name" Value="assigned.Contains(star.Id)"
+                           ValueChanged="on => Toggle(star.Id, on)"/>
+                    @if (feed.ConnectedStarIds.Contains(star.Id))
+                    {
+                        <span class="hn-conn hn-conn-inline" role="img" aria-label="Receiving"></span>
+                    }
+                    else if (star.FeedId is { } other && other != Id && feedNames.GetValueOrDefault(other) is { } otherName)
+                    {
+                        <span class="hn-conn hn-conn-inline hn-conn-alt" role="img" aria-label="on @otherName"></span>
+                    }
+                    else
+                    {
+                        <span class="hn-conn hn-conn-inline hn-conn-down" role="img" aria-label="Disconnected"></span>
+                    }
+                </div>
+            }
+        </div>
+        <button class="btn btn-primary" disabled="@busy" @onclick="SaveStarsAsync">Save Stars</button>
+    </Card>
+}
+
+@switch (tab)
+{
+    case "workflows" when editing is not null:
+        <WorkflowEditor Workflow="editing" IsNew="feed.Workflows.All(w => w.Id != editing.Id)"
+                        Stars="@([.. Receiving])" Overlays="FeedService.Overlays(feed)"
+                        Variables="feed.Variables" Busy="busy" OnSave="SaveWorkflowAsync"
+                        OnCancel="() => editing = null"/>
+        break;
+    case "workflows":
+        <Card Title="@($"Workflows ({feed.Workflows.Count})")" Flush>
+            @foreach ((WorkflowTrigger group, string label) in Groups)
+            {
+                FeedWorkflow[] workflows = [.. feed.Workflows.Where(w => FeedService.Group(w.Trigger) == group)];
+                if (workflows.Length == 0)
+                {
+                    continue;
+                }
+
+                <div class="hn-wf-group">@label</div>
+                <ul class="list-group list-group-flush">
+                    @for (int i = 0; i < workflows.Length; i++)
+                    {
+                        FeedWorkflow workflow = workflows[i];
+                        bool first = i == 0, last = i == workflows.Length - 1;
+                        <li class="list-group-item hn-wf @(workflow.Enabled
+                                                             ? null
+                                                             : "hn-wf-off")">
+                            <div class="d-flex flex-wrap align-items-center column-gap-2 mb-1">
+                                <span class="fw-bold">@workflow.Name</span>
+                                <span class="small text-body-secondary">@When(workflow)</span>
+                                @if (!workflow.Enabled)
+                                {
+                                    <StatusPill Text="Off"/>
+                                }
+                                <div class="d-flex flex-nowrap gap-1 ms-auto">
+                                    <button class="btn btn-sm btn-secondary" aria-label="Move up"
+                                            disabled="@(busy || first)" @onclick="() => MoveAsync(workflow, -1)">
+                                        &uarr;
+                                    </button>
+                                    <button class="btn btn-sm btn-secondary" aria-label="Move down"
+                                            disabled="@(busy || last)" @onclick="() => MoveAsync(workflow, 1)">
+                                        &darr;
+                                    </button>
+                                    <button class="btn btn-sm btn-secondary" @onclick="() => Edit(workflow)">Edit
+                                    </button>
+                                    <button class="btn btn-sm btn-danger"
+                                            @onclick="() => DeleteWorkflowAsync(workflow)">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                            <ol class="hn-wf-steps">
+                                @foreach ((WorkflowStep step, PresentationAction? implied) in Rows(workflow))
+                                {
+                                    (string kind, string detail, string? note) = Describe(step, workflow.Trigger, implied);
+                                    string? font = step.Kind == WorkflowStepKind.Command
+                                        ? "font-monospace"
+                                        : null;
+                                    <li class="@(implied is null
+                                                   ? null
+                                                   : "hn-wf-implied")">
+                                        <span class="hn-wf-kind hn-wf-kind-@step.Kind.ToString().ToLowerInvariant()">
+                                            @kind
+                                        </span>
+                                        <span class="hn-wf-detail text-truncate @font" title="@detail">@detail</span>
+                                        @if (note is not null)
+                                        {
+                                            <span class="badge text-bg-light">@note</span>
+                                        }
+                                    </li>
+                                }
+                            </ol>
+                        </li>
+                    }
+                </ul>
+            }
+            <div class="card-body @(feed.Workflows.Count == 0
+                                      ? null
+                                      : "border-top")">
+                @if (feed.Workflows.Count == 0)
+                {
+                    <p class="text-body-secondary">No workflows yet.</p>
+                }
+                <button class="btn btn-primary" @onclick="() => Edit(new FeedWorkflow { FeedId = Id })">
+                    Add Workflow
+                </button>
+            </div>
+        </Card>
+
+        <Card Title="Variables" Flush>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th>Token</th>
+                        <th>Default</th>
+                        <th></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (FeedVariable variable in feed.Variables)
+                    {
+                        <tr>
+                            <td class="font-monospace">{@variable.Name}</td>
+                            <td class="font-monospace text-break">@variable.Value</td>
+                            <td>
+                                <div class="d-flex flex-nowrap justify-content-end gap-1">
+                                    <button class="btn btn-sm btn-secondary"
+                                            @onclick="() => (variableName, variableValue) = (variable.Name, variable.Value)">
+                                        Edit
+                                    </button>
+                                    <button class="btn btn-sm btn-danger"
+                                            @onclick="() => DeleteVariableAsync(variable)">
+                                        Delete
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-body">
+                <div class="row g-2 align-items-end">
+                    <Field Label="Name" Class="col-md-4">
+                        <input class="form-control font-monospace" spellcheck="false" autocomplete="off"
+                               maxlength="@FeedVariable.MaxNameLength" @bind="variableName"/>
+                    </Field>
+                    <Field Label="Default Value" Class="col-md-6">
+                        <input class="form-control font-monospace" spellcheck="false" autocomplete="off"
+                               maxlength="@FeedVariable.MaxValueLength" @bind="variableValue"/>
+                    </Field>
+                    <div class="col-md-2">
+                        <button class="btn btn-primary w-100"
+                                disabled="@(busy || string.IsNullOrWhiteSpace(variableName))"
+                                @onclick="SaveVariableAsync">Save Variable
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Card>
+        break;
+}
+
+@if (tab == "input")
+{
+    @InputCard("Video Input", s.VideoInput)
+    @InputCard("Audio Input", s.AudioInput, "None - use the video input's audio")
+}
+
+@if (tab == "video")
+{
+    <Card Title="Video Encoder">
+        <div class="row g-3">
+            <Field Label="Codec"><input class="form-control" @bind="s.Video.Codec"/></Field>
+            <Field Label="Profile"><input class="form-control" @bind="s.Video.Profile"/></Field>
+            <Field Label="Level"><input class="form-control" @bind="s.Video.Level"/></Field>
+            <Field Label="Preset"><input class="form-control" @bind="s.Video.Preset"/></Field>
+            <Field Label="Bitrate (kbps)">
+                <input type="number" class="form-control" @bind="s.Video.BitrateKbps"/>
+            </Field>
+            <Field Label="Max Bitrate (kbps)">
+                <input type="number" class="form-control" @bind="s.Video.MaxBitrateKbps"/>
+            </Field>
+            <Field Label="Buffer Size (kbit)">
+                <input type="number" class="form-control" @bind="s.Video.BufferSizeKbits"/>
+            </Field>
+            <Field Label="GOP Size (Frames)"><input type="number" class="form-control" @bind="s.Video.GopSize"/></Field>
+            <Field Label="Pixel Format"><input class="form-control" @bind="s.Video.PixelFormat"/></Field>
+            <div class="col-md-9 d-flex align-items-end pb-2">
+                <Check Label="Constant Bitrate" @bind-Value="s.Video.ConstantBitrate"/>
+            </div>
+            <Field Label="Extra FFmpeg Arguments" Class="col-12">
+                <LinesBox @bind-Value="s.Video.ExtraArguments"/>
+            </Field>
+        </div>
+    </Card>
+
+    <Card Title="Picture">
+        <div class="row g-3">
+            <Field Label="Width"><input type="number" class="form-control" @bind="s.Video.Width"/></Field>
+            <Field Label="Height"><input type="number" class="form-control" @bind="s.Video.Height"/></Field>
+            <Field Label="Frame Rate"><input class="form-control" @bind="s.Video.FrameRate"/></Field>
+            <Field Label="Aspect Ratio"><input class="form-control" @bind="s.Video.AspectRatio"/></Field>
+            <Field Label="Scale Mode">
+                <select class="form-select" @bind="s.Video.ScaleMode">
+                    @foreach (ScaleMode mode in Enum.GetValues<ScaleMode>())
+                    {
+                        <option value="@mode">@mode</option>
+                    }
+                </select>
+            </Field>
+            <Field Label="Scaling Algorithm"><input class="form-control" @bind="s.Video.ScalingAlgorithm"/></Field>
+            <div class="col-md-6 d-flex flex-wrap align-items-end column-gap-4 pb-2">
+                <Check Label="Interlaced" @bind-Value="s.Video.Interlaced"/>
+                <Check Label="Top Field First" @bind-Value="s.Video.TopFieldFirst"/>
+            </div>
+            <Field Label="Extra Filters" Class="col-12">
+                <LinesBox @bind-Value="s.Video.ExtraFilters"/>
+            </Field>
+        </div>
+    </Card>
+
+    <Card Title="Overlays">
+        <div class="hn-gallery mb-3" role="radiogroup" aria-label="Default overlay">
+            @foreach (string? overlay in (string?[])[null, .. FeedService.Overlays(feed)])
+            {
+                bool selected = s.Video.Overlay.Image == overlay;
+                <div class="hn-gallery-item @(selected
+                                                ? "hn-selected"
+                                                : null)">
+                    <button type="button" class="hn-gallery-pick" role="radio"
+                            aria-checked="@(selected
+                                              ? "true"
+                                              : "false")" title="@(overlay ?? "No overlay")"
+                            @onclick="() => s.Video.Overlay.Image = overlay">
+                        @if (overlay is null)
+                        {
+                            <span class="hn-preview hn-preview-none">None</span>
+                        }
+                        else
+                        {
+                            <img class="hn-preview" src="@OverlayUrl(overlay)" alt="" loading="lazy"/>
+                        }
+                        <span class="hn-gallery-name text-truncate">
+                            @(overlay is null
+                                ? "No overlay"
+                                : Path.GetFileNameWithoutExtension(overlay).Replace('_', ' '))
+                        </span>
+                    </button>
+                    <div class="d-flex flex-wrap align-items-center gap-1 small">
+                        @if (selected)
+                        {
+                            <span class="badge text-bg-primary">Default</span>
+                        }
+                        @if (BuiltInOverlays.Contains(overlay))
+                        {
+                            <span class="badge text-bg-light">Built-in</span>
+                        }
+                        else if (overlay is not null)
+                        {
+                            <button class="btn btn-sm btn-danger py-0 ms-auto" disabled="@busy"
+                                    @onclick="() => DeleteOverlayAsync(overlay)">Delete
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+        <div class="row g-3 align-items-end mb-3">
+            <Field Label="Upload Overlay" Class="col-md-6">
+                <InputFile @key="uploadKey" class="form-control" accept="@ImageTypes" disabled="@busy"
+                           OnChange="UploadOverlayAsync"/>
+            </Field>
+        </div>
+        <div class="row g-3 align-items-end">
+            <div class="col-md-6 pb-2">
+                <Check Label="Fit Video to Transparent Area" Value="s.Video.Overlay.Window is null"
+                       ValueChanged="on => s.Video.Overlay.Window = on ? null : new OverlayWindow { Width = s.Video.Width, Height = s.Video.Height }"/>
+            </div>
+            @if (s.Video.Overlay.Window is { } window)
+            {
+                <Field Label="Window X"><input type="number" class="form-control" @bind="window.X"/></Field>
+                <Field Label="Window Y"><input type="number" class="form-control" @bind="window.Y"/></Field>
+                <Field Label="Window Width"><input type="number" class="form-control" @bind="window.Width"/></Field>
+                <Field Label="Window Height"><input type="number" class="form-control" @bind="window.Height"/></Field>
+            }
+        </div>
+    </Card>
+}
+
+@if (tab == "audio")
+{
+    <Card Title="Audio Encoder">
+        <div class="row g-3">
+            <Field Label="Codec"><input class="form-control" @bind="s.Audio.Codec"/></Field>
+            <Field Label="Bitrate (kbps)">
+                <input type="number" class="form-control" @bind="s.Audio.BitrateKbps"/>
+            </Field>
+            <Field Label="Sample Rate (Hz)">
+                <input type="number" class="form-control" @bind="s.Audio.SampleRate"/>
+            </Field>
+            <Field Label="Channels"><input type="number" class="form-control" @bind="s.Audio.Channels"/></Field>
+            <Field Label="Extra Filters" Class="col-md-6">
+                <LinesBox @bind-Value="s.Audio.ExtraFilters"/>
+            </Field>
+            <Field Label="Extra FFmpeg Arguments" Class="col-md-6">
+                <LinesBox @bind-Value="s.Audio.ExtraArguments"/>
+            </Field>
+        </div>
+    </Card>
+}
+
+@if (tab == "mpegts")
+{
+    <Card Title="Transport Stream">
+        <div class="row g-3">
+            <Field Label="Video PID">
+                <input type="number" class="form-control" @bind="s.TransportStream.VideoPid"/>
+            </Field>
+            <Field Label="Audio PID">
+                <input type="number" class="form-control" @bind="s.TransportStream.AudioPid"/>
+            </Field>
+            <Field Label="Mux Rate (kbps)">
+                <input type="number" class="form-control" placeholder="Variable" @bind="s.TransportStream.MuxRateKbps"/>
+            </Field>
+            <Field Label="Audio Language"><input class="form-control" @bind="s.TransportStream.AudioLanguage"/></Field>
+            <Field Label="Service Provider" Class="col-md-4">
+                <input class="form-control" @bind="s.TransportStream.ServiceProvider"/>
+            </Field>
+            <Field Label="Service Name" Class="col-md-4">
+                <input class="form-control" @bind="s.TransportStream.ServiceName"/>
+            </Field>
+            <Field Label="Title" Class="col-md-4"><input class="form-control" @bind="s.TransportStream.Title"/></Field>
+            <Field Label="PCR Period (ms)" Class="col-md-4">
+                <input type="number" class="form-control" @bind="s.TransportStream.PcrPeriodMilliseconds"/>
+            </Field>
+            <Field Label="PAT Period (s)" Class="col-md-4">
+                <input type="number" step="0.01" class="form-control" @bind="s.TransportStream.PatPeriodSeconds"/>
+            </Field>
+            <Field Label="SDT Period (s)" Class="col-md-4">
+                <input type="number" step="0.01" class="form-control" @bind="s.TransportStream.SdtPeriodSeconds"/>
+            </Field>
+            <Field Label="Extra FFmpeg Arguments" Class="col-12">
+                <LinesBox @bind-Value="s.TransportStream.ExtraArguments"/>
+            </Field>
+        </div>
+    </Card>
+}
+
+@if (tab == "cues")
+{
+    FeedAsset? reference = feed.Assets.Find(a => a.Kind == FeedAssetKind.CueReference);
+    <Card Title="Cue Detection">
+        <div class="row g-3 align-items-end">
+            <div class="col-12">
+                <Check Label="Enable Cue Detection" @bind-Value="s.CueDetection.Enabled"/>
+            </div>
+            <div class="col-12 d-flex flex-wrap align-items-center gap-3">
+                <img class="hn-preview" src="@($"feeds/{Id}/cue-reference?v={feed.Updated.Ticks}")"
+                     alt="Cue reference frame"/>
+                <div>
+                    <div class="font-monospace small mb-2">@(reference?.FileName ?? BuiltInCueReference.Name)</div>
+                    @if (reference is not null)
+                    {
+                        <button class="btn btn-sm btn-danger" disabled="@busy" @onclick="RemoveCueReferenceAsync">
+                            Remove Reference
+                        </button>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-light">Built-in</span>
+                    }
+                </div>
+            </div>
+            <Field Label="Replace Reference Frame" Class="col-md-6">
+                <InputFile @key="uploadKey" class="form-control" accept="@ImageTypes" disabled="@busy"
+                           OnChange="UploadCueReferenceAsync"/>
+            </Field>
+            <Field Label="Threshold">
+                <input type="number" step="0.1" class="form-control" @bind="s.CueDetection.Threshold"/>
+            </Field>
+            <Field Label="Frames to Match">
+                <input type="number" class="form-control" @bind="s.CueDetection.Frames"/>
+            </Field>
+        </div>
+    </Card>
+
+    <Card Title="Cue Window">
+        <div class="row g-3">
+            <Field Label="First Window At (Server Time)" Class="col-md-4">
+                <TimeBox @bind-Value="s.CueDetection.At"/>
+            </Field>
+            <Field Label="Repeats Every" Class="col-md-4">
+                <TimeBox @bind-Value="s.CueDetection.Every"/>
+            </Field>
+            <Field Label="Window Length" Class="col-md-4">
+                <TimeBox @bind-Value="s.CueDetection.Length"/>
+            </Field>
+        </div>
+    </Card>
+
+    <Card Title="Frame Regions">
+        <div role="group" aria-labelledby="cue-hold">
+            <span id="cue-hold" class="form-label d-block">Must Match the Reference</span>
+            <RegionsBox @bind-Value="s.CueDetection.Hold"/>
+        </div>
+        <div class="mt-3 pt-3 border-top" role="group" aria-labelledby="cue-leave">
+            <span id="cue-leave" class="form-label d-block">Must Then Change</span>
+            <RegionsBox @bind-Value="s.CueDetection.Leave"/>
+        </div>
+        <div class="row g-3 mt-2 pt-3 border-top">
+            <Field Label="Analysis Width">
+                <input type="number" class="form-control" @bind="s.CueDetection.Width"/>
+            </Field>
+            <Field Label="Analysis Height">
+                <input type="number" class="form-control" @bind="s.CueDetection.Height"/>
+            </Field>
+        </div>
+    </Card>
+}
+
+@if (tab == "advanced")
+{
+    <Card Title="Commands">
+        <div class="row g-3">
+            <Field Label="Command Timeout">
+                <TimeBox @bind-Value="s.ExecTimeout"/>
+            </Field>
+            <Field Label="Discord Webhook" Class="col-md-9">
+                <input class="form-control font-monospace" spellcheck="false" autocomplete="off" placeholder="Off"
+                       @bind="s.DiscordWebhook"/>
+            </Field>
+        </div>
+    </Card>
+
+    <Card Title="Pacing">
+        <div class="row g-3">
+            <div class="col-md-3 d-flex align-items-end pb-2">
+                <Check Label="Pace Output" @bind-Value="s.Pacing.Enabled"/>
+            </div>
+            <Field Label="Delay">
+                <TimeBox @bind-Value="s.Pacing.Delay"/>
+            </Field>
+            <Field Label="Max Drift">
+                <TimeBox @bind-Value="s.Pacing.MaxDrift"/>
+            </Field>
+            <Field Label="Buffer (Chunks)">
+                <input type="number" class="form-control" @bind="s.Pacing.BufferChunks"/>
+            </Field>
+        </div>
+    </Card>
+
+    <Card Title="Encoder Process">
+        <div class="row g-3">
+            <Field Label="Restart Delay">
+                <TimeBox @bind-Value="s.RestartDelay"/>
+            </Field>
+            <Field Label="Stall Timeout">
+                <TimeBox @bind-Value="s.StallTimeout"/>
+            </Field>
+            <Field Label="Packets Per Chunk">
+                <input type="number" class="form-control" @bind="s.PacketsPerChunk"/>
+            </Field>
+            <Field Label="Receiver Buffer (Chunks)">
+                <input type="number" class="form-control" @bind="s.ReceiverBufferChunks"/>
+            </Field>
+            <Field Label="FFmpeg Log Level"><input class="form-control" @bind="s.FfmpegLogLevel"/></Field>
+        </div>
+    </Card>
+}
+
+@code {
+
+    private const long MaxImageSize = 20 * 1024 * 1024;
+
+    private static readonly (WorkflowTrigger Group, string Label)[] Groups =
+    [
+        (WorkflowTrigger.Manual, "Buttons"), (WorkflowTrigger.Subscribed, "Star Connects"), (WorkflowTrigger.Schedule, "Scheduled"),
+        (WorkflowTrigger.CueWindow, "Cues"),
+    ];
+
+    private static readonly string ImageTypes = string.Join(',', FeedService.ImageTypes.Select(t => t.ContentType).Distinct());
+    private static readonly (string Key, string Label)[] Tabs =
+    [
+        ("stars", "Stars"), ("workflows", "Workflows"), ("input", "Input"), ("video", "Video"), ("audio", "Audio"),
+        ("mpegts", "MPEG-TS"), ("cues", "Cues"), ("advanced", "Advanced"),
+    ];
+
+    private HashSet<Guid> assigned = [];
+    private FeedWorkflow? editing;
+    private Feed? feed;
+    private Dictionary<Guid, string> feedNames = [];
+    private bool loaded, enabled, busy;
+    private string name = "", tab = "stars";
+    private CancellationTokenSource? polling;
+    private FeedSettings? s;
+    private IReadOnlyList<Star> stars = [];
+    private string? variableName, variableValue;
+    private int uploadKey, loads;
+
+    /// <summary>
+    ///     The ID of the feed to edit.
+    /// </summary>
+    [Parameter]
+    public Guid Id { get; set; }
+
+    /// <summary>
+    ///     The key of the tab to open from the query string. Unknown keys are ignored.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? InitialTab { get; set; }
+
+    private (string Text, string Style) Live => FeedService.Describe(feed!);
+
+    private IEnumerable<Star> Receiving => stars.Where(x => x.FeedId == Id);
+
+    /// <inheritdoc />
+    public void Dispose() => StopPolling();
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        StopPolling();
+        polling = new CancellationTokenSource();
+        CancellationToken cancellationToken = polling.Token;
+        (loaded, editing, Status) = (false, null, null);
+        if (feed?.Id != Id) (feed, s, variableName, variableValue) = (null, null, null, null);
+        if (Tabs.Any(t => t.Key == InitialTab)) tab                = InitialTab!;
+        await LoadAsync(true);
+        assigned = [.. Receiving.Select(x => x.Id)];
+        loaded   = true;
+        _ = Polling.RunAsync(async () =>
+        {
+            if (busy) return;
+
+            await LoadAsync(false);
+            if (!cancellationToken.IsCancellationRequested) StateHasChanged();
+        }, cancellationToken);
+    }
+
+    private Task DeleteOverlayAsync(string overlay) => RunAsync(async () =>
+    {
+        bool isDefault = FeedSettings.FromJson(feed!.Settings).Video.Overlay.Image == overlay;
+        if (!await Confirm.ConfirmDeleteAsync($"Overlay {overlay}", isDefault
+                ? $"{overlay} is the default overlay, the feed restarts without one."
+                : $"Workflows that switch to {overlay} will fall back to the default overlay.")) return;
+
+        await Feeds.DeleteOverlayAsync(Id, overlay);
+        if (s!.Video.Overlay.Image == overlay) s.Video.Overlay.Image = null;
+        await LoadAsync(false);
+        SetStatus($"Overlay {overlay} deleted.");
+    });
+
+    private Task DeleteVariableAsync(FeedVariable variable) => RunAsync(async () =>
+    {
+        if (!await Confirm.ConfirmDeleteAsync($"Variable {variable.Name}",
+                $"Commands that use {{{variable.Name}}} will send it as written.")) return;
+
+        await Feeds.DeleteVariableAsync(Id, variable.Name);
+        await LoadAsync(false);
+        SetStatus("Variable deleted.");
+    });
+
+    private Task DeleteWorkflowAsync(FeedWorkflow workflow) => RunAsync(async () =>
+    {
+        if (!await Confirm.ConfirmDeleteAsync($"Workflow {workflow.Name}",
+                $"The workflow {workflow.Name} and its {workflow.Steps.Count} steps will be permanently removed.")) return;
+
+        await Feeds.DeleteWorkflowAsync(Id, workflow.Id);
+        await LoadAsync(false);
+        SetStatus("Workflow deleted.");
+    });
+
+    private void Edit(FeedWorkflow workflow) => editing = FeedService.Copy(workflow, Id, workflow.Id);
+
+    private RenderFragment InputCard(string title, InputOptions input, string? urlPlaceholder = null) => @<Card
+                                                                                                             Title="@title">
+                                                                                                             <div
+                                                                                                                 class="row g-3">
+                                                                                                                 <Field
+                                                                                                                     Label="URL"
+                                                                                                                     Class="col-md-7">
+                                                                                                                     <input
+                                                                                                                         class="form-control font-monospace"
+                                                                                                                         spellcheck="false"
+                                                                                                                         placeholder="@urlPlaceholder"
+                                                                                                                         @bind="input.Url"/>
+                                                                                                                 </Field>
+                                                                                                                 <Field
+                                                                                                                     Label="Format"
+                                                                                                                     Class="col-md-3">
+                                                                                                                     <input
+                                                                                                                         class="form-control"
+                                                                                                                         placeholder="Automatic"
+                                                                                                                         @bind="input.Format"/>
+                                                                                                                 </Field>
+                                                                                                                 <Field
+                                                                                                                     Label="Program"
+                                                                                                                     Class="col-md-2">
+                                                                                                                     <input
+                                                                                                                         type="number"
+                                                                                                                         class="form-control"
+                                                                                                                         placeholder="First"
+                                                                                                                         @bind="input.Program"/>
+                                                                                                                 </Field>
+                                                                                                                 <div
+                                                                                                                     class="col-12 d-flex flex-wrap column-gap-4">
+                                                                                                                     <Check
+                                                                                                                         Label="Read in Real Time"
+                                                                                                                         @bind-Value="input.RealTime"/>
+                                                                                                                     <Check
+                                                                                                                         Label="Loop"
+                                                                                                                         @bind-Value="input.Loop"/>
+                                                                                                                 </div>
+                                                                                                                 <Field
+                                                                                                                     Label="Extra FFmpeg Arguments"
+                                                                                                                     Class="col-12">
+                                                                                                                     <LinesBox
+                                                                                                                         @bind-Value="input.ExtraArguments"/>
+                                                                                                                 </Field>
+                                                                                                             </div>
+                                                                                                         </Card>;
+
+    private async Task LoadAsync(bool form)
+    {
+        int load = ++loads;
+        (Feed? loadedFeed, IReadOnlyList<Star> loadedStars, IReadOnlyList<Feed> feeds) =
+            (await Feeds.GetFeedAsync(Id), await Stars.GetStarsAsync(), await Feeds.GetFeedsAsync());
+        if (load != loads) return;
+
+        (feed, stars, feedNames) = (loadedFeed, loadedStars, feeds.ToDictionary(f => f.Id, f => f.Name));
+        if (feed is not null && form) (name, enabled, s) = (feed.Name, feed.Enabled, FeedSettings.FromJson(feed.Settings));
+    }
+
+    private Task MoveAsync(FeedWorkflow workflow, int delta) => RunAsync(async () =>
+    {
+        await Feeds.MoveWorkflowAsync(Id, workflow.Id, delta);
+        await LoadAsync(false);
+    });
+
+    private string OverlayUrl(string overlay) => $"feeds/{Id}/overlays/{Uri.EscapeDataString(overlay)}?v={feed!.AutomationUpdated.Ticks}";
+
+    private Task RemoveCueReferenceAsync() => RunAsync(async () =>
+    {
+        await Feeds.SetCueReferenceAsync(Id, null, null);
+        await LoadAsync(false);
+        SetStatus($"Cue reference removed, {BuiltInCueReference.Name} is used again.");
+    });
+
+    private Task RestartAsync() => RunAsync(async () =>
+    {
+        if (!await Confirm.ConfirmAsync(new ConfirmRequest("Restart Encoder",
+                $"The encoder for {feed!.Name} will be restarted. Video will drop on every Star receiving this feed until it is streaming again.",
+                "Restart", true))) return;
+
+        await Feeds.RestartAsync(Id);
+        SetStatus($"Restart requested for {feed.Name}.");
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy) return;
+
+        busy = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("The feed needs a name.");
+
+        if (string.IsNullOrEmpty(s!.Video.Overlay.Image)) s.Video.Overlay.Image = null;
+        if (string.IsNullOrWhiteSpace(s.DiscordWebhook)) s.DiscordWebhook       = null;
+
+        FeedSettings saved = FeedSettings.FromJson(feed!.Settings);
+        bool restarts = feed.Enabled && enabled && saved.ToJson() != s.ToJson();
+        if (restarts &&
+            !await Confirm.ConfirmAsync(new ConfirmRequest("Save Feed",
+                $"Saving these settings restarts the encoder for {feed.Name}. Video will drop on every Star receiving this feed until it is streaming again.",
+                "Save and Restart", true))) return;
+
+        await Feeds.SaveAsync(Id, name, enabled, s);
+        await LoadAsync(true);
+        SetStatus($"Feed {name} saved.");
+    });
+
+    private Task SaveStarsAsync() => RunAsync(async () =>
+    {
+        await Feeds.SetStarsAsync(Id, assigned);
+        await LoadAsync(false);
+        SetStatus($"{Formatting.Plural(assigned.Count, "Star")} assigned to {feed!.Name}.");
+    });
+
+    private Task SaveVariableAsync() => RunAsync(async () =>
+    {
+        await Feeds.SaveVariableAsync(Id, variableName!, variableValue ?? "");
+        SetStatus($"Variable {variableName!.Trim()} saved.");
+        (variableName, variableValue) = (null, null);
+        await LoadAsync(false);
+    });
+
+    private Task SaveWorkflowAsync() => RunAsync(async () =>
+    {
+        await Feeds.SaveWorkflowAsync(editing!);
+        editing = null;
+        await LoadAsync(false);
+        SetStatus("Workflow saved.");
+    });
+
+    private void StopPolling()
+    {
+        polling?.Cancel();
+        polling?.Dispose();
+    }
+
+    private void Toggle(Guid id, bool on) => _ = on
+        ? assigned.Add(id)
+        : assigned.Remove(id);
+
+    private Task UploadAsync(InputFileChangeEventArgs e, Func<string, byte[], Task> save) => RunAsync(async () =>
+    {
+        try
+        {
+            string fileName = Path.GetFileName(e.File.Name);
+            if (fileName.Length > 255 || FeedService.ImageContentType(fileName) is null)
+                throw new InvalidOperationException($"{e.File.Name} isn't a PNG, JPEG, WebP or BMP image.");
+            if (e.File.Size > MaxImageSize) throw new InvalidOperationException(Uploads.TooLarge(e.File, MaxImageSize, "image"));
+
+            using MemoryStream buffer = new();
+            await using (Stream upload = e.File.OpenReadStream(MaxImageSize)) await upload.CopyToAsync(buffer);
+            await save(fileName, buffer.ToArray());
+            await LoadAsync(false);
+            SetStatus($"{fileName} uploaded.");
+        }
+        finally
+        {
+            uploadKey++;
+        }
+    });
+
+    private Task UploadCueReferenceAsync(InputFileChangeEventArgs e) => UploadAsync(e, (fileName, content) =>
+        Feeds.SetCueReferenceAsync(Id, fileName, content));
+
+    private Task UploadOverlayAsync(InputFileChangeEventArgs e) => UploadAsync(e, (fileName, content) =>
+        Feeds.SaveOverlayAsync(Id, fileName, content));
+
+    private static (string Kind, string Detail, string? Note) Describe(WorkflowStep step, WorkflowTrigger trigger, PresentationAction? implied = null)
+    {
+        if (implied is not null)
+            return (implied.ToString()!, Describe(step, trigger).Detail, implied == PresentationAction.Load
+                ? "When a cue window opens"
+                : "When a cue is missed");
+
+        (string kind, string detail, string? note) = step.Kind switch
+        {
+            WorkflowStepKind.Command => ("Send", step.Command!, null),
+            WorkflowStepKind.Wait => ("Wait", Span(step.Duration), null),
+            WorkflowStepKind.Overlay => ("Overlay", step.Overlay switch
+            {
+                null => "Feed default",
+                WorkflowStep.PreviousOverlay => "Previous overlay",
+                _ => step.Overlay,
+            }, step.Transition == OverlayTransition.Cut
+                ? null
+                : $"{step.Transition} over {Span(step.Duration)}"),
+            WorkflowStepKind.Presentation => (step.Action.ToString(), string.Join(" ", new[]
+            {
+                step.Presentation ?? "Presentation",
+                step.Flavor,
+                step.Loads
+                    ? Span(step.Duration)
+                    : null,
+                step.Options,
+            }.OfType<string>()), step.WaitForEnd
+                ? "Waits to end"
+                : null),
+            _ when step.Value is null => ("Reset", step.Variable!, null),
+            _ => ("Set", $"{step.Variable} = {step.Value}", step.NextCueOnly
+                ? "Next cue only"
+                : null),
+        };
+        string?[] notes =
+        [
+            step.Offset == TimeSpan.Zero
+                ? null
+                : $"{(step.Offset < TimeSpan.Zero ? "-" : "+")}{Span(step.Offset.Duration())} from {(trigger == WorkflowTrigger.CueDetect ? "cue" : "overlay")}",
+            step.StarIds.Length == 0
+                ? null
+                : Formatting.Plural(step.StarIds.Length, "Star"),
+            note,
+        ];
+        return (kind, detail, string.Join(", ", notes.OfType<string>()) is { Length: > 0 } joined
+            ? joined
+            : null);
+    }
+
+    private static IEnumerable<(WorkflowStep Step, PresentationAction? Implied)> Rows(FeedWorkflow workflow)
+    {
+        WorkflowStep[] plays = workflow.Trigger == WorkflowTrigger.CueDetect
+            ? [.. workflow.Steps.Where(step => step is { Kind: WorkflowStepKind.Presentation, Action: PresentationAction.Play })]
+            : [];
+        return
+        [
+            .. plays.Select(step => (step, PresentationAction.Load)),
+            .. workflow.Steps.Select(step => (step, default(PresentationAction?))),
+            .. plays.Select(step => (step, PresentationAction.Cancel)),
+        ];
+    }
+
+    private static string Span(TimeSpan span) => string.Join(" ", new[]
+            {
+                (span.Days, "d"), (span.Hours, "h"), (span.Minutes, "m"),
+            }
+            .Where(part => part.Item1 > 0)
+            .Select(part => $"{part.Item1} {part.Item2}")
+            .Append(span.Seconds > 0 || span.Milliseconds > 0 || span == TimeSpan.Zero
+                ? $"{span.Seconds + span.Milliseconds / 1000d:0.###} s"
+                : ""))
+        .Trim();
+
+    private static string When(FeedWorkflow workflow) => workflow.Trigger switch
+    {
+        WorkflowTrigger.Manual => $"Control button{(workflow.Confirm ? " with confirmation" : "")}",
+        WorkflowTrigger.Subscribed => "Each time a Star connects",
+        WorkflowTrigger.Schedule => $@"Every {Span(workflow.Every ?? TimeSpan.Zero)} from {workflow.At:hh\:mm\:ss}",
+        WorkflowTrigger.CueWindow => "When a cue window opens",
+        WorkflowTrigger.CueDetect => "When a cue is detected",
+        WorkflowTrigger.CueMissed => "When a cue is missed",
+        _ => throw new ArgumentOutOfRangeException(),
+    };
+
+}

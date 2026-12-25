@@ -1,0 +1,350 @@
+@using Constellation.Core.Shared
+<Card Title="@(IsNew
+                 ? "New Workflow"
+                 : "Edit Workflow")">
+    <div class="row g-3 mb-3">
+        <Field Label="Name" Class="col-md-4">
+            <input class="form-control" maxlength="64" @bind="Workflow.Name"/>
+        </Field>
+        <Field Label="Runs" Class="col-md-4">
+            <select class="form-select" @bind="Workflow.Trigger">
+                @foreach ((WorkflowTrigger trigger, string label) in Triggers)
+                {
+                    <option value="@trigger">@label</option>
+                }
+            </select>
+        </Field>
+        @if (Workflow.Trigger == WorkflowTrigger.Manual)
+        {
+            <Field Label="Button Color">
+                <select class="form-select" @bind="Workflow.Button">
+                    @foreach (WorkflowButton button in Enum.GetValues<WorkflowButton>())
+                    {
+                        <option value="@button">@ButtonLabel(button)</option>
+                    }
+                </select>
+            </Field>
+        }
+        @if (Workflow.Trigger == WorkflowTrigger.Schedule)
+        {
+            <Field Label="At (Server Time)">
+                <TimeBox @bind-Value="Workflow.At"/>
+            </Field>
+            <div class="col-md-2 pb-2 align-self-end">
+                <Check Label="Repeat" Value="Workflow.Every is not null"
+                       ValueChanged="on => Workflow.Every = on ? TimeSpan.FromHours(1) : null"/>
+            </div>
+            @if (Workflow.Every is { } every)
+            {
+                <Field Label="Every">
+                    <TimeBox Value="every" ValueChanged="v => Workflow.Every = v"/>
+                </Field>
+            }
+        }
+        <div class="col-12 d-flex flex-wrap column-gap-4">
+            <Check Label="Enabled" @bind-Value="Workflow.Enabled"/>
+            @if (Workflow.Trigger == WorkflowTrigger.Manual)
+            {
+                <Check Label="Ask Before Running" @bind-Value="Workflow.Confirm"/>
+            }
+        </div>
+    </div>
+
+    <div class="hn-builder mb-3">
+        <div class="hn-palette" role="group" aria-label="Add a step">
+            @foreach ((WorkflowStepKind kind, string label) in Kinds)
+            {
+                <button type="button" class="btn btn-sm btn-secondary" draggable="true"
+                        @ondragstart="() => (dragKind, dragFrom) = (kind, null)" @ondragend="EndDrag"
+                        @onclick="() => Insert(kind, Workflow.Steps.Count)">+ @label</button>
+            }
+        </div>
+        <ol class="hn-steps">
+            @for (int i = 0; i < Workflow.Steps.Count; i++)
+            {
+                int index = i;
+                WorkflowStep step = Workflow.Steps[i];
+                <li @key="step.Id" class="hn-step @DropClass(index)"
+                    @ondragenter="() => dropAt = index" @ondragover:preventDefault
+                    @ondrop="() => Drop(index)" @ondrop:preventDefault>
+                    <span class="hn-handle" draggable="true" role="img" aria-label="Drag to reorder"
+                          @ondragstart="() => (dragFrom, dragKind) = (index, null)" @ondragend="EndDrag">&#x2807;</span>
+                    <span class="hn-step-number">@(index + 1)</span>
+                    <div class="hn-step-body">
+                        <div class="fw-bold mb-1">@Kinds.First(k => k.Kind == step.Kind).Label</div>
+                        @StepFields(step)
+                    </div>
+                    <button type="button" class="btn-close" aria-label="Remove step"
+                            @onclick="() => Workflow.Steps.RemoveAt(index)"></button>
+                </li>
+            }
+            <li class="hn-step hn-step-end @DropClass(Workflow.Steps.Count)"
+                @ondragenter="() => dropAt = Workflow.Steps.Count" @ondragover:preventDefault
+                @ondrop="() => Drop(Workflow.Steps.Count)" @ondrop:preventDefault>
+                @(Workflow.Steps.Count == 0
+                    ? "Drag steps here."
+                    : "")
+            </li>
+        </ol>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button class="btn btn-primary" disabled="@Busy" @onclick="OnSave">Save Workflow</button>
+        <button class="btn btn-secondary" @onclick="OnCancel">Cancel</button>
+    </div>
+</Card>
+
+@code {
+
+    private static readonly (WorkflowStepKind Kind, string Label)[] Kinds =
+    [
+        (WorkflowStepKind.Variable, "Set Variable"),
+        (WorkflowStepKind.Overlay, "Set Overlay"),
+        (WorkflowStepKind.Command, "Send Command"),
+        (WorkflowStepKind.Presentation, "Presentation"),
+        (WorkflowStepKind.Wait, "Wait"),
+    ];
+    private static readonly (WorkflowTrigger Trigger, string Label)[] Triggers =
+    [
+        (WorkflowTrigger.Manual, "From a button"),
+        (WorkflowTrigger.Schedule, "On a schedule"),
+        (WorkflowTrigger.Subscribed, "When a Star connects"),
+        (WorkflowTrigger.CueWindow, "When a cue window opens"),
+        (WorkflowTrigger.CueDetect, "When a cue is detected"),
+        (WorkflowTrigger.CueMissed, "When a cue is missed"),
+    ];
+
+    private readonly HashSet<WorkflowStep> picking = [];
+    private int? dragFrom, dropAt;
+    private WorkflowStepKind? dragKind;
+
+    /// <summary>
+    ///     The workflow to edit in place.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public FeedWorkflow Workflow { get; set; } = null!;
+
+    /// <summary>
+    ///     Whether the workflow has not been saved yet.
+    /// </summary>
+    [Parameter]
+    public bool IsNew { get; set; }
+
+    /// <summary>
+    ///     The Stars that steps can target.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<Star> Stars { get; set; } = [];
+
+    /// <summary>
+    ///     The names of the overlays that steps can show.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<string> Overlays { get; set; } = [];
+
+    /// <summary>
+    ///     The feed variables that steps can set.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<FeedVariable> Variables { get; set; } = [];
+
+    /// <summary>
+    ///     Whether saving is disabled while work is in progress.
+    /// </summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>
+    ///     The callback raised when the user saves the workflow.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnSave { get; set; }
+
+    /// <summary>
+    ///     The callback raised when the user cancels editing.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private void Drop(int index)
+    {
+        if (dragKind is { } kind)
+        {
+            Insert(kind, index);
+        }
+        else if (dragFrom is { } from && from != index)
+        {
+            WorkflowStep step = Workflow.Steps[from];
+            Workflow.Steps.RemoveAt(from);
+            Workflow.Steps.Insert(index > from
+                ? index - 1
+                : index, step);
+        }
+
+        EndDrag();
+    }
+
+    private string? DropClass(int index) => dropAt == index
+        ? "hn-drop"
+        : null;
+
+    private void EndDrag() => (dragKind, dragFrom, dropAt) = (null, null, null);
+
+    private void Insert(WorkflowStepKind kind, int index) => Workflow.Steps.Insert(index, new WorkflowStep
+    {
+        Kind = kind,
+        Value = kind == WorkflowStepKind.Variable
+            ? ""
+            : null,
+        Duration = kind == WorkflowStepKind.Wait
+            ? TimeSpan.FromSeconds(1)
+            : TimeSpan.Zero,
+    });
+
+    private RenderFragment StepFields(WorkflowStep step) => step.Kind switch
+    {
+        WorkflowStepKind.Command =>
+            @<div class="hn-step-fields">
+                <input class="form-control font-monospace hn-field" spellcheck="false" autocomplete="off"
+                       maxlength="2048" aria-label="Command" @bind="step.Command"/>
+                @Timing(step)
+                @Targets(step)
+            </div>,
+        WorkflowStepKind.Wait =>
+            @<div class="hn-step-fields">
+                @Time("For", "Wait time", step.Duration, value => step.Duration = value)
+            </div>,
+        WorkflowStepKind.Overlay =>
+            @<div class="hn-step-fields">
+                <select class="form-select hn-field" aria-label="Overlay" @bind="step.Overlay">
+                    <option value="">Feed default</option>
+                    <option value="@WorkflowStep.PreviousOverlay">Previous overlay</option>
+                    @foreach (IGrouping<bool, string> group in Overlays.GroupBy(BuiltInOverlays.Contains).OrderByDescending(g => g.Key))
+                    {
+                        <optgroup label="@(group.Key
+                                             ? "Built-in"
+                                             : "Uploaded")">
+                            @foreach (string overlay in group)
+                            {
+                                <option value="@overlay">@overlay</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+                <select class="form-select hn-field-pick" aria-label="Transition" @bind="step.Transition"
+                        @bind:after="() => step.Duration = step.Transition == OverlayTransition.Cut ? TimeSpan.Zero : step.Duration > TimeSpan.Zero ? step.Duration : TimeSpan.FromSeconds(1)">
+                    @foreach (OverlayTransition transition in Enum.GetValues<OverlayTransition>())
+                    {
+                        <option value="@transition">@transition</option>
+                    }
+                </select>
+                @if (step.Transition != OverlayTransition.Cut)
+                {
+                    @Time("For", "Transition time", step.Duration, value => step.Duration = value)
+                }
+                @Timing(step)
+            </div>,
+        WorkflowStepKind.Presentation =>
+            @<div class="hn-step-fields">
+                <div class="hn-step-row">
+                    <select class="form-select hn-field-pick" aria-label="Action" @bind="step.Action">
+                        @foreach (PresentationAction action in Enum.GetValues<PresentationAction>())
+                        {
+                            <option value="@action">@action</option>
+                        }
+                    </select>
+                    <input class="form-control font-monospace hn-field-id" spellcheck="false" autocomplete="off"
+                           maxlength="64"
+                           placeholder="ID" aria-label="Presentation ID" @bind="step.Presentation"/>
+                    @if (step.Loads)
+                    {
+                        <input class="form-control font-monospace hn-field" spellcheck="false" autocomplete="off"
+                               maxlength="255"
+                               placeholder="Flavor" aria-label="Flavor" @bind="step.Flavor"/>
+                    }
+                    else
+                    {
+                        @Timing(step)
+                    }
+                </div>
+                @if (step.Loads)
+                {
+                    <div class="hn-step-row">
+                        @Time("For", "Length", step.Duration, value => step.Duration = value)
+                        @Timing(step)
+                        <input class="form-control font-monospace hn-field" spellcheck="false" autocomplete="off"
+                               maxlength="@FeedVariable.MaxValueLength" placeholder="Options" aria-label="Options"
+                               @bind="step.Options"/>
+                    </div>
+                }
+                @Targets(step, WaitToEnd(step))
+            </div>,
+        _ =>
+            @<div class="hn-step-fields">
+                <select class="form-select hn-field" aria-label="Variable" @bind="step.Variable">
+                    <option value="">Choose a variable</option>
+                    @foreach (FeedVariable variable in Variables)
+                    {
+                        <option value="@variable.Name">@variable.Name</option>
+                    }
+                </select>
+                <input class="form-control font-monospace hn-field" spellcheck="false" autocomplete="off"
+                       maxlength="@FeedVariable.MaxValueLength" aria-label="Value" disabled="@(step.Value is null)"
+                       @bind="step.Value"/>
+                <div class="d-flex column-gap-3">
+                    <Check Label="Reset to Default" Value="step.Value is null"
+                           ValueChanged="on => (step.Value, step.NextCueOnly) = (on ? null : string.Empty, step.NextCueOnly && !on)"/>
+                    <Check Label="Next Cue Only" Disabled="step.Value is null" @bind-Value="step.NextCueOnly"/>
+                </div>
+            </div>,
+    };
+
+    private RenderFragment? Targets(WorkflowStep step, RenderFragment? lead = null) => lead is not null || Stars.Count > 1 || step.StarIds.Length > 0
+        ? @<div class="hn-step-targets">
+              @lead
+              @if (Stars.Count > 1 || step.StarIds.Length > 0)
+              {
+                  <Check Label="All Stars" Value="step.StarIds.Length == 0 && !picking.Contains(step)"
+                         ValueChanged="on => { if (on) { step.StarIds = []; picking.Remove(step); } else picking.Add(step); }"/>
+              }
+              @if (step.StarIds.Length > 0 || picking.Contains(step))
+              {
+                  @foreach (Star star in Stars)
+                  {
+                      <Check Label="@star.Name" Value="step.StarIds.Contains(star.Id)"
+                             ValueChanged="on => step.StarIds = on ? [.. step.StarIds, star.Id] : [.. step.StarIds.Where(id => id != star.Id)]"/>
+                  }
+              }
+          </div>
+        : null;
+
+    private RenderFragment Time(string label, string name, TimeSpan value, Action<TimeSpan> set) => @<label
+                                                                                                        class="input-group hn-field-time">
+                                                                                                        <span
+                                                                                                            class="input-group-text">@label</span>
+                                                                                                        <span
+                                                                                                            class="visually-hidden">@name</span>
+                                                                                                        <TimeBox
+                                                                                                            Value="value"
+                                                                                                            ValueChanged="set"/>
+                                                                                                    </label>;
+
+    private RenderFragment? Timing(WorkflowStep step) => Workflow.Timed(step)
+        ? Time("At", "Offset from the cue or overlay switch", step.Offset, value => step.Offset = value)
+        : null;
+
+    private RenderFragment? WaitToEnd(WorkflowStep step) => step.Action == PresentationAction.Play
+        ? @<Check Label="Wait to End" @bind-Value="step.WaitForEnd"/>
+        : null;
+
+    private static string ButtonLabel(WorkflowButton button) => button switch
+    {
+        WorkflowButton.Secondary => "Gray",
+        WorkflowButton.Primary => "Blue",
+        WorkflowButton.Success => "Green",
+        WorkflowButton.Warning => "Amber",
+        _ => "Red",
+    };
+
+}

@@ -1,0 +1,35 @@
+<PageTitle>@Title</PageTitle>
+
+<SectionContent SectionName="@SectionName">
+    @Prefix
+    <h1>@Title</h1>
+    @ChildContent
+</SectionContent>
+
+@code {
+
+    /// <summary>
+    ///     The name of the layout section that shows the header.
+    /// </summary>
+    public const string SectionName = "page-header";
+
+    /// <summary>
+    ///     The page title and heading.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>
+    ///     The content before the heading.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Prefix { get; set; }
+
+    /// <summary>
+    ///     The content after the heading.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+}

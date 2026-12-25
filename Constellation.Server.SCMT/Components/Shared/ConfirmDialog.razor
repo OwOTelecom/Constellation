@@ -1,0 +1,66 @@
+@implements IDisposable
+@inject ConfirmService Confirm
+
+@if (Confirm.Current is { } request)
+{
+    <div class="modal-backdrop show"></div>
+    <div class="modal d-block hn-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="confirm-title"
+         @onkeydown="OnKeyDown" @onclick="() => Confirm.Close(false)">
+        <div class="modal-dialog modal-dialog-centered" @onclick:stopPropagation>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="confirm-title" class="modal-title">@request.Title</h2>
+                    <button type="button" class="btn-close" aria-label="Close"
+                            @onclick="() => Confirm.Close(false)"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="hn-modal-message @(request.Danger
+                                                   ? "hn-modal-danger"
+                                                   : null)">@request.Message</p>
+                    @if (request.Detail is not null)
+                    {
+                        <pre class="hn-command mb-0">@request.Detail</pre>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="() => Confirm.Close(false)">
+                        Cancel
+                    </button>
+                    <button type="button" class="btn @(request.Danger
+                                                         ? "btn-danger"
+                                                         : "btn-primary")"
+                            @ref="confirmButton" @onclick="() => Confirm.Close(true)">@request.ConfirmText</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+
+    private ElementReference confirmButton;
+    private ConfirmRequest? focused;
+
+    /// <inheritdoc />
+    public void Dispose() => Confirm.Changed -= OnChanged;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (ReferenceEquals(Confirm.Current, focused)) return;
+
+        focused = Confirm.Current;
+        if (focused is not null) await confirmButton.FocusAsync();
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => Confirm.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") Confirm.Close(false);
+    }
+
+}

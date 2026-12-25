@@ -1,0 +1,85 @@
+@using System.Globalization
+@using Constellation.Core.Shared.Configuration
+<table class="table table-sm align-middle mb-2" style="table-layout: fixed">
+    <thead>
+    <tr>
+        <th>X</th>
+        <th>Y</th>
+        <th>Width</th>
+        <th>Height</th>
+        <th style="width: 6rem"></th>
+    </tr>
+    </thead>
+    <tbody>
+    @for (int i = 0; i < Value.Length; i++)
+    {
+        int index = i;
+        FrameRegion region = Value[i];
+        <tr>
+            @Cell(index, region.X, x => region with
+            {
+                X = x,
+            })
+            @Cell(index, region.Y, y => region with
+            {
+                Y = y,
+            })
+            @Cell(index, region.Width, width => region with
+            {
+                Width = width,
+            })
+            @Cell(index, region.Height, height => region with
+            {
+                Height = height,
+            })
+            <td class="text-end">
+                <button type="button" class="btn btn-sm btn-danger"
+                        @onclick="() => ValueChanged.InvokeAsync([.. Value.Where((_, n) => n != index)])">
+                    Remove
+                </button>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+<button type="button" class="btn btn-sm btn-secondary"
+        @onclick="() => ValueChanged.InvokeAsync([.. Value, new FrameRegion(0, 0, 1, 1)])">Add Region
+</button>
+
+@code {
+
+    /// <summary>
+    ///     The frame regions, with coordinates from 0 to 1.
+    /// </summary>
+    [Parameter]
+    public FrameRegion[] Value { get; set; } = [];
+
+    /// <summary>
+    ///     The callback raised when a region is added, edited or removed.
+    /// </summary>
+    [Parameter]
+    public EventCallback<FrameRegion[]> ValueChanged { get; set; }
+
+    private RenderFragment Cell(int index, double value, Func<double, FrameRegion> with) => @<td>
+                                                                                                <input type="number"
+                                                                                                       step="0.01"
+                                                                                                       min="0" max="1"
+                                                                                                       class="form-control"
+                                                                                                       value="@Text(value)"
+                                                                                                       @onchange="e => SetAsync(index, with(Parse(e)))"/>
+                                                                                            </td>;
+
+    private Task SetAsync(int index, FrameRegion region) => ValueChanged.InvokeAsync([
+        .. Value.Select((r, n) => n == index
+            ? region
+            : r),
+    ]);
+
+    private static double Parse(ChangeEventArgs e) => double.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out double value)
+        ? value
+        : 0;
+
+    private static string Text(double value) => value.ToString(CultureInfo.InvariantCulture);
+
+}

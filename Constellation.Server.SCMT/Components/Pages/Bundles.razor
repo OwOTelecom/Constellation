@@ -1,0 +1,172 @@
+@page "/bundles"
+@attribute [Authorize(Roles = ScmtAuth.Administrator)]
+@using System.Xml
+@using Constellation.Server.SCMT.Archives
+@using Formatting = Formatting
+@inherits StatusComponentBase
+@implements IDisposable
+@inject BundleService BundleService
+@inject ConfirmService Confirm
+@inject NavigationManager Navigation
+
+<PageHeader Title="StarBundles"/>
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+
+<Card Title="All StarBundles" Flush>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+            <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Files</th>
+                <th>Size</th>
+                <th>Updated</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (BundleSummary bundle in bundles)
+            {
+                <tr>
+                    <td><a href="@($"bundles/{bundle.Id}")">@bundle.Name</a></td>
+                    <td>@bundle.Type</td>
+                    <td>@bundle.Files.ToString("N0")</td>
+                    <td class="text-nowrap">@Formatting.Size(bundle.Size)</td>
+                    <td class="text-nowrap">@Formatting.Local(bundle.Updated)</td>
+                    <td>
+                        <div class="d-flex flex-nowrap justify-content-end gap-1">
+                            <a class="btn btn-sm btn-secondary" href="@($"bundles/{bundle.Id}")">Edit</a>
+                            <a class="btn btn-sm btn-secondary" href="@($"bundles/{bundle.Id}/export")" download>Download</a>
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(bundle)">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+            @if (bundles.Count == 0)
+            {
+                <tr>
+                    <td colspan="6" class="text-body-secondary">No StarBundles yet.</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</Card>
+
+<Card Title="Add StarBundle">
+    <div class="row g-2 align-items-end mb-3">
+        <Field Label="Name" Class="col-md-5">
+            <input class="form-control" maxlength="@BundleService.MaxNameLength" @bind="newName" @bind:event="oninput"/>
+        </Field>
+        <Field Label="Type" Class="col-md-4">
+            <select class="form-select" @bind="newType">
+                @foreach (StarBundleType type in Enum.GetValues<StarBundleType>())
+                {
+                    <option value="@type">@type</option>
+                }
+            </select>
+        </Field>
+        <div class="col-md-3">
+            <button class="btn btn-primary w-100" disabled="@(busy || string.IsNullOrWhiteSpace(newName))"
+                    @onclick="CreateAsync">Add StarBundle
+            </button>
+        </div>
+    </div>
+    <div class="row g-2">
+        <Field Label="Import ZIP" Class="col-md-5">
+            <InputFile @key="importKey" class="form-control" accept=".zip" disabled="@busy" OnChange="ImportAsync"/>
+        </Field>
+    </div>
+</Card>
+
+@code {
+
+    private const long MaxImportSize = 4L * 1024 * 1024 * 1024;
+
+    private IReadOnlyList<BundleSummary> bundles = [];
+    private bool busy;
+    private int importKey;
+    private string? newName;
+    private StarBundleType newType = StarBundleType.Changeset;
+
+    /// <inheritdoc />
+    public void Dispose() => BundleService.Changed -= OnChanged;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        BundleService.Changed += OnChanged;
+        bundles               =  await BundleService.GetBundlesAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (busy || string.IsNullOrWhiteSpace(newName)) return;
+
+        busy = true;
+        try
+        {
+            Navigation.NavigateTo($"bundles/{await BundleService.CreateAsync(newName, newType)}");
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(BundleSummary bundle)
+    {
+        if (!await Confirm.ConfirmDeleteAsync($"StarBundle {bundle.Name}",
+                $"The StarBundle {bundle.Name} and its files will be permanently removed from the library. Stars that already received it are not affected.")) return;
+
+        try
+        {
+            await BundleService.DeleteAsync(bundle.Id);
+            SetStatus($"Deleted StarBundle {bundle.Name}.");
+        }
+        catch (IOException ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        if (e.File.Size > MaxImportSize)
+        {
+            SetStatus(Uploads.TooLarge(e.File, MaxImportSize, "import"), true);
+            importKey++;
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await using FileStream buffer = await Uploads.BufferAsync(e.File, MaxImportSize);
+
+            Navigation.NavigateTo($"bundles/{await BundleService.ImportAsync(Path.GetFileNameWithoutExtension(e.File.Name), buffer, CancellationToken.None)}");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or XmlException or InvalidOperationException)
+        {
+            SetStatus($"Couldn't import {e.File.Name}: {ex.Message}", true);
+        }
+        finally
+        {
+            busy = false;
+            importKey++;
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        bundles = await BundleService.GetBundlesAsync();
+        StateHasChanged();
+    });
+
+}

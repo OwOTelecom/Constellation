@@ -1,0 +1,165 @@
+@inject StarService Stars
+@inject ConfirmService Confirm
+
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-md">
+        <label class="form-label" for="job">Job</label>
+        <JobPicker Id="job" Value="job" ValueChanged="Select"/>
+    </div>
+    @if (job is { WorkRequests.Count: > 1 })
+    {
+        <div class="col-md-5">
+            <label class="form-label" for="work-request">Work Request</label>
+            <select id="work-request" class="form-select" @bind="workRequestName">
+                @foreach (I2WorkRequest request in job.WorkRequests)
+                {
+                    <option value="@request.Name">@request.Name (@request.Queue)</option>
+                }
+            </select>
+        </div>
+    }
+</div>
+
+@if (job is not null)
+{
+    <p class="mb-3">@job.Summary</p>
+
+    @if (job.Params.Count > 0)
+    {
+        <div class="row g-3 mb-3">
+            @foreach (I2JobParam param in job.Params)
+            {
+                string id = $"job-{param.Name}";
+                <div class="col-md-6">
+                    <label class="form-label font-monospace" for="@id">
+                        @param.Name <span class="fw-normal text-body-secondary">(@param.Type)</span>
+                    </label>
+                    @if (param.Options is { Count: > 0 } options)
+                    {
+                        <select id="@id" class="form-select form-select-sm" @bind="values[param.Name]">
+                            <option value="">(not set)</option>
+                            @foreach (I2JobOption option in options)
+                            {
+                                <option value="@option.Value">@option.Text</option>
+                            }
+                        </select>
+                    }
+                    else if (param.Type == "Boolean")
+                    {
+                        <select id="@id" class="form-select form-select-sm" @bind="values[param.Name]">
+                            <option value="">(not set)</option>
+                            <option value="true">true</option>
+                            <option value="false">false</option>
+                        </select>
+                    }
+                    else
+                    {
+                        <input id="@id" class="form-control form-control-sm" spellcheck="false" autocomplete="off"
+                               inputmode="@(param.Type is "Int32" or "UInt64" or "Double"
+                                              ? "decimal"
+                                              : null)"
+                               placeholder="@(param.Default is null
+                                                ? null
+                                                : $"Default: {param.Default}")"
+                               @bind="values[param.Name]" @bind:event="oninput"/>
+                    }
+                    @if (I2JobCatalog.Validate(param, values[param.Name]) is { } error)
+                    {
+                        <div class="text-danger small mt-1">@error</div>
+                    }
+                    else if (param.Description.Length > 0)
+                    {
+                        <div class="form-text">@param.Description</div>
+                    }
+                </div>
+            }
+        </div>
+        <div class="form-text mb-3">Leave an argument blank to leave it out of the command.</div>
+    }
+
+    <label class="form-label" for="job-command">Command</label>
+    <pre id="job-command" class="hn-command">@Command</pre>
+
+    <div class="form-check mb-3">
+        <input id="job-async" class="form-check-input" type="checkbox" @bind="async"/>
+        <label class="form-check-label" for="job-async">Run Asynchronously</label>
+    </div>
+
+    <button class="btn btn-primary" disabled="@(busy || !IsValid)" @onclick="RunAsync">Run Job</button>
+
+    @if (outcome is not null)
+    {
+        <div class="alert alert-@(outcome.Success
+                                    ? "success"
+                                    : "danger") mt-3 mb-0">
+            @(outcome.Success
+                ? $"{job.Name} {(ranAsync ? "sent to" : "ran on")} {StarName}."
+                : $"{job.Name} failed on {StarName}.")
+            @if ((outcome.Output ?? outcome.Error) is { Length: > 0 } detail)
+            {
+                <pre class="hn-command mt-2 mb-0">@detail</pre>
+            }
+        </div>
+    }
+}
+
+@code {
+
+    private bool async, busy, ranAsync;
+    private I2Job? job;
+    private ExecOutcome? outcome;
+    private Dictionary<string, string?> values = [];
+    private string? workRequestName;
+
+    /// <summary>
+    ///     The ID of the Star that runs the jobs.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public Guid StarId { get; set; }
+
+    /// <summary>
+    ///     The Star name shown in messages.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public string StarName { get; set; } = "";
+
+    private string Command => I2JobCatalog.BuildCommand(WorkRequest, job!.Params.ToDictionary(p => p.Name, p => values[p.Name]?.Trim()));
+
+    private bool IsValid => job!.Params.All(p => I2JobCatalog.Validate(p, values[p.Name]) is null);
+
+    private I2WorkRequest WorkRequest => job!.WorkRequests.FirstOrDefault(w => w.Name == workRequestName) ?? job.WorkRequests[0];
+
+    private async Task RunAsync()
+    {
+        string command = Command;
+        if (!await Confirm.ConfirmAsync(new ConfirmRequest($"Run {job!.Name}", $"The following work request will be dispatched to {StarName}:", "Run Job", Detail: (async
+                                                                                                                                                                       ? "-async "
+                                                                                                                                                                       : "") +
+                                                                                                                                                                   command))) return;
+
+        busy = true;
+        try
+        {
+            outcome = await Stars.ExecAsync(StarId, command, ranAsync = async);
+        }
+        catch (Exception ex)
+        {
+            outcome = new ExecOutcome(false, Error: ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Select(I2Job? selected)
+    {
+        job             = selected;
+        workRequestName = job?.WorkRequests[0].Name;
+        values          = job?.Params.ToDictionary(p => p.Name, string? (_) => null) ?? [];
+        outcome         = null;
+    }
+
+}

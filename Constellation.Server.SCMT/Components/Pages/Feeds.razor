@@ -1,0 +1,172 @@
+@page "/feeds"
+@attribute [Authorize(Roles = ScmtAuth.Administrator)]
+@inherits StatusComponentBase
+@implements IDisposable
+@inject FeedService FeedStore
+@inject StarService Stars
+@inject ConfirmService Confirm
+@inject NavigationManager Navigation
+
+<PageHeader Title="Feeds"/>
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+
+<Card Title="All Feeds" Flush>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+            <tr>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Stars</th>
+                <th class="text-nowrap">Last Cue</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (Feed feed in feeds)
+            {
+                (string text, string style) = FeedService.Describe(feed);
+                <tr>
+                    <td><a href="@($"feeds/{feed.Id}")">@feed.Name</a></td>
+                    <td>
+                        <StatusPill Text="@text" Style="@style"/>
+                    </td>
+                    <td class="text-nowrap">
+                        <ConnectedCount Connected="feed.ConnectedStarIds.Length"
+                                        Total="stars.Count(s => s.FeedId == feed.Id)"/>
+                    </td>
+                    <td class="text-nowrap">@Formatting.LocalOrNever(feed.LastCue)</td>
+                    <td>
+                        <div class="d-flex flex-nowrap justify-content-end gap-1">
+                            <a class="btn btn-sm btn-secondary" href="@($"feeds/{feed.Id}")">Edit</a>
+                            <button class="btn btn-sm btn-secondary" disabled="@(!feed.Enabled)"
+                                    @onclick="() => RestartAsync(feed)">Restart
+                            </button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(feed)">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+            @if (feeds.Count == 0)
+            {
+                <tr>
+                    <td colspan="5" class="text-body-secondary">No feeds yet.</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</Card>
+
+<Card Title="Add Feed">
+    <div class="row g-2 align-items-end">
+        <Field Label="Name" Class="col-md-5">
+            <input class="form-control" maxlength="64" @bind="newName" @bind:event="oninput"/>
+        </Field>
+        <Field Label="Copy Settings From" Class="col-md-5">
+            <select class="form-select" @bind="copyFrom">
+                <option value="">Defaults (SD)</option>
+                @foreach (Feed feed in feeds)
+                {
+                    <option value="@feed.Id">@feed.Name</option>
+                }
+            </select>
+        </Field>
+        <div class="col-md-2">
+            <button class="btn btn-primary w-100" disabled="@(adding || string.IsNullOrWhiteSpace(newName))"
+                    @onclick="AddAsync">Add Feed
+            </button>
+        </div>
+    </div>
+</Card>
+
+@code {
+
+    private readonly CancellationTokenSource disposed = new();
+
+    private bool adding;
+    private Guid? copyFrom;
+    private IReadOnlyList<Feed> feeds = [];
+    private string? newName;
+    private IReadOnlyList<Star> stars = [];
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        disposed.Cancel();
+        disposed.Dispose();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _ = Polling.RunAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }, disposed.Token);
+    }
+
+    private async Task AddAsync()
+    {
+        if (adding) return;
+
+        adding = true;
+        try
+        {
+            Navigation.NavigateTo($"feeds/{(await FeedStore.CreateAsync(newName!, copyFrom)).Id}");
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+        finally
+        {
+            adding = false;
+        }
+    }
+
+    private async Task DeleteAsync(Feed feed)
+    {
+        if (!await Confirm.ConfirmDeleteAsync($"Feed {feed.Name}",
+                $"The feed {feed.Name}, its workflows and its images will be permanently removed. Stars assigned to it will be left without a feed and lose video.")) return;
+
+        try
+        {
+            await FeedStore.DeleteAsync(feed.Id);
+            await LoadAsync();
+            SetStatus($"Deleted feed {feed.Name}.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+    }
+
+    private async Task LoadAsync() => (feeds, stars) = (await FeedStore.GetFeedsAsync(), await Stars.GetStarsAsync());
+
+    private async Task RestartAsync(Feed feed)
+    {
+        if (!await Confirm.ConfirmAsync(new ConfirmRequest("Restart Feed",
+                $"The encoder for {feed.Name} will be restarted. Video will drop on every Star receiving this feed until it is streaming again.",
+                "Restart", true))) return;
+
+        try
+        {
+            await FeedStore.RestartAsync(feed.Id);
+            SetStatus($"Restart requested for {feed.Name}.");
+        }
+        catch (KeyNotFoundException)
+        {
+            await LoadAsync();
+            SetStatus($"Feed {feed.Name} no longer exists.", true);
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+    }
+
+}

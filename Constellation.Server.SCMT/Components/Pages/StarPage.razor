@@ -1,0 +1,508 @@
+@page "/stars/{Id:guid}"
+@inherits StatusComponentBase
+@using Constellation.Server.Moon.Configuration
+@using Microsoft.Extensions.Options
+@implements IDisposable
+@inject StarService Stars
+@inject UserService Users
+@inject ConfigService Configs
+@inject ConfirmService Confirm
+@inject IOptions<MoonOptions> Moon
+
+@if (star is null)
+{
+    <PageHeader Title="Star Not Found"/>
+    <Card Title="Star Not Found">This Star doesn't exist or was removed.</Card>
+    return;
+}
+
+<PageHeader Title="@star.Name">
+    <Prefix>
+        <img src="@($"img/{star.Model.ToString().ToLowerInvariant()}.png")" alt="@star.Model" title="@star.Model"
+             width="24" height="24" class="object-fit-contain"/>
+        <IdBadge Id="@star.Settings.ConfigId" Class="fs-6"/>
+    </Prefix>
+    <ChildContent>
+        @if (star.RemovedFromService)
+        {
+            <StatusPill Text="Removed from Service" Style="warning"/>
+        }
+    </ChildContent>
+</PageHeader>
+
+@if (star.Model == StarModel.I1)
+{
+    <div class="alert alert-danger mb-0">
+        Out-of-band management is not currently available on the IntelliStar 1 platform.
+    </div>
+    return;
+}
+
+<StatusAlert @bind-Message="Status" Error="StatusError"/>
+
+@if (star.ConfigPending)
+{
+    <div class="alert alert-warning mb-0">
+        Config @star.Settings.ConfigId is queued and will be delivered when this Star connects.
+    </div>
+}
+
+@if (star.RemovedFromService)
+{
+    <div class="alert alert-danger mb-0">
+        This Star has been removed from service and is running the Remove from Service (R) config for
+        @star.Settings.ConfigId.
+    </div>
+}
+
+<Card Title="Controls">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button class="btn btn-primary" disabled="@busy" @onclick="RebootAsync">Reboot</button>
+        <button class="btn btn-primary" disabled="@busy" @onclick="RestartAsync">Restart I2 Services</button>
+        @if (star.RemovedFromService)
+        {
+            <button class="btn btn-primary ms-auto" disabled="@busy" @onclick="() => SetRemovedFromServiceAsync(false)">
+                Return to Service
+            </button>
+        }
+        else
+        {
+            <button class="btn btn-danger ms-auto" disabled="@(busy || !hasRemoveConfig)"
+                    @onclick="() => SetRemovedFromServiceAsync(true)">Remove from Service
+            </button>
+        }
+    </div>
+    @if (!star.RemovedFromService && !hasRemoveConfig)
+    {
+        <div class="hn-note mt-3">
+            Removing this Star from service is unavailable because config @star.Settings.ConfigId has no Remove from
+            Service (R) config.
+            <AuthorizeView Roles="@ScmtAuth.Administrator">
+                <a href="@($"configs/{star.Settings.ConfigId}")">Create one</a>
+            </AuthorizeView>
+        </div>
+    }
+</Card>
+
+<AuthorizeView Roles="@ScmtAuth.Administrator">
+    <Card Title="Jobs">
+        <JobRunner @key="star.Id" StarId="star.Id" StarName="@star.Name"/>
+    </Card>
+    <Card Title="Upload StarBundle / Upgrade">
+        <BundleUploader @key="star.Id" StarId="star.Id" StarName="@star.Name"/>
+    </Card>
+</AuthorizeView>
+
+<Card Title="Settings">
+    <EditForm Model="settings" OnValidSubmit="SaveSettingsAsync" FormName="settings">
+        <DataAnnotationsValidator/>
+        <div class="mb-3">
+            <label class="form-label" for="config-id">Config ID</label>
+            <div class="d-flex gap-2">
+                <div class="flex-grow-1">
+                    <ConfigPicker Id="config-id" Disabled="!changingConfig" Value="@settings.ConfigId"
+                                  ValueChanged="v => settings.ConfigId = v ?? string.Empty"/>
+                </div>
+                @if (changingConfig)
+                {
+                    <button type="button" class="btn btn-secondary" @onclick="CancelConfigChange">Cancel</button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-secondary text-nowrap" @onclick="() => changingConfig = true">
+                        Change Config
+                    </button>
+                }
+            </div>
+            <ValidationMessage For="() => settings.ConfigId"/>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="crawls">Crawls</label>
+            <ConfigPicker Id="crawls" AllowNone AffiliateAdsOnly @bind-Value="settings.CrawlConfigId"
+                          Placeholder="None - search configs that have crawls…"/>
+            <div class="form-text">Only configs with an AffiliateAds file are listed.</div>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary" disabled="@busy">Save</button>
+            <button type="button" class="btn btn-secondary ms-auto" disabled="@busy" @onclick="RedeliverConfigAsync">
+                Redeliver Config
+            </button>
+        </div>
+    </EditForm>
+</Card>
+
+<Card Title="Weather Data">
+    <Check Label="Enable Weather Data Delivery" Value="star.DataDelivery" ValueChanged="SetDataDeliveryAsync"
+           Disabled="busy"/>
+    <div class="form-text">
+        Weather data is delivered for the locations in config @star.Settings.ConfigId while this Star is connected.
+    </div>
+    @if (!Moon.Value.Enabled)
+    {
+        <div class="hn-note mt-3">
+            Weather data delivery is unavailable because weather data collection is disabled on this server.
+        </div>
+    }
+</Card>
+
+<Card Title="Pipeline Decoder Settings">
+    <EditForm Model="decoder" OnValidSubmit="SaveDecoderAsync" FormName="decoder">
+        <DataAnnotationsValidator/>
+        <div class="alert alert-warning">
+            This only changes PipelineDecoder.cfg, do not modify any of the startup.cfg files.
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-md-6">
+                <label class="form-label" for="udp-input">UDP Input</label>
+                <InputText id="udp-input" class="form-control" @bind-Value="decoder.UdpInput"/>
+                <ValidationMessage For="() => decoder.UdpInput"/>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="input-interface">Input Interface</label>
+                <InputText id="input-interface" class="form-control" @bind-Value="decoder.Interface"/>
+                <ValidationMessage For="() => decoder.Interface"/>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="input-source">Input Source</label>
+                <InputText id="input-source" class="form-control" @bind-Value="decoder.SourceAddress"/>
+                <ValidationMessage For="() => decoder.SourceAddress"/>
+            </div>
+        </div>
+        <div class="row g-2 mb-3">
+            <NumberField Label="Program Number" @bind-Value="decoder.ProgramNumber" For="() => decoder.ProgramNumber"/>
+            <NumberField Label="Video PID" @bind-Value="decoder.VideoPid" For="() => decoder.VideoPid"/>
+            <NumberField Label="Audio PID" @bind-Value="decoder.AudioPid" For="() => decoder.AudioPid"/>
+            <NumberField Label="Data PID" @bind-Value="decoder.DataPid" For="() => decoder.DataPid"/>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-md-3">
+                <label class="form-label" for="dpi-pids">DPI PIDs</label>
+                <InputText id="dpi-pids" class="form-control" @bind-Value="decoder.DpiPids"/>
+                <ValidationMessage For="() => decoder.DpiPids"/>
+            </div>
+            <NumberField Label="DPI GPI PID" @bind-Value="decoder.DpiGpiPid" For="() => decoder.DpiGpiPid"/>
+            <NumberField Label="Nielsen Mode" @bind-Value="decoder.NielsenMode" For="() => decoder.NielsenMode"/>
+            <div class="col-md-3">
+                <label class="form-label" for="nielsen-sid">Nielsen SID</label>
+                <InputText id="nielsen-sid" class="form-control" @bind-Value="decoder.NielsenSid"/>
+                <ValidationMessage For="() => decoder.NielsenSid"/>
+            </div>
+        </div>
+        <div class="form-check mb-2">
+            <InputCheckbox id="h264-input" class="form-check-input" @bind-Value="decoder.H264Input"/>
+            <label class="form-check-label" for="h264-input">Enable H264 Video Input</label>
+        </div>
+        <div class="form-check mb-2">
+            <InputCheckbox id="nielsen-support" class="form-check-input" @bind-Value="decoder.NielsenSupport"/>
+            <label class="form-check-label" for="nielsen-support">Enable Nielsen Support</label>
+        </div>
+        <div class="form-check mb-3">
+            <InputCheckbox id="cirrus-card" class="form-check-input" @bind-Value="decoder.CirrusCard"
+                           disabled="@(star.Encoder.Format != EncoderFormat.SD)"/>
+            <label class="form-check-label" for="cirrus-card">Enable Cirrus Card</label>
+        </div>
+        <div class="mb-3">
+            <Field Label="Extra Options" Class="">
+                <LinesBox @bind-Value="decoder.ExtraOptions"/>
+            </Field>
+            <ValidationMessage For="() => decoder.ExtraOptions"/>
+        </div>
+        <button type="submit" class="btn btn-primary" disabled="@busy">Save</button>
+    </EditForm>
+</Card>
+
+<Card Title="Pipeline Encoder Settings">
+    <EditForm Model="encoder" OnValidSubmit="SaveEncoderAsync" FormName="encoder">
+        <DataAnnotationsValidator/>
+        <div class="alert alert-warning">
+            This only changes PipelineEncoder.cfg, do not modify any of the startup.cfg files.
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-md-6">
+                <label class="form-label" for="udp-output">UDP Output</label>
+                <InputText id="udp-output" class="form-control" @bind-Value="encoder.UdpOutput"/>
+                <ValidationMessage For="() => encoder.UdpOutput"/>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="format">Format</label>
+                <InputSelect id="format" class="form-select" @bind-Value="encoder.Format">
+                    @foreach (EncoderFormat format in Enum.GetValues<EncoderFormat>())
+                    {
+                        <option value="@format">@(format == EncoderFormat.HDSD
+                                ? "HD+SD"
+                                : format)</option>
+                    }
+                </InputSelect>
+            </div>
+            <NumberField Label="PMT PID" @bind-Value="encoder.PmtPid" For="() => encoder.PmtPid"/>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-md-6">
+                <label class="form-label" for="output-interface">Output Interface</label>
+                <InputText id="output-interface" class="form-control" @bind-Value="encoder.Interface"/>
+                <ValidationMessage For="() => encoder.Interface"/>
+            </div>
+            <NumberField Label="Multicast TTL" @bind-Value="encoder.Ttl" For="() => encoder.Ttl"/>
+            <NumberField Label="Total Bitrate" @bind-Value="encoder.TotalBitrate" For="() => encoder.TotalBitrate"/>
+        </div>
+        @if (encoder.Format != EncoderFormat.HD)
+        {
+            <div class="row g-2 mb-3">
+                <NumberField Label="SD Program Number" @bind-Value="encoder.SdProgramNumber"
+                             For="() => encoder.SdProgramNumber"/>
+                <NumberField Label="SD Video PID" @bind-Value="encoder.SdVideoPid" For="() => encoder.SdVideoPid"/>
+                <NumberField Label="SD Audio PID" @bind-Value="encoder.SdAudioPid" For="() => encoder.SdAudioPid"/>
+                <NumberField Label="SD Bitrate" @bind-Value="encoder.SdBitrate" For="() => encoder.SdBitrate"/>
+            </div>
+        }
+        @if (encoder.Format != EncoderFormat.SD)
+        {
+            <div class="row g-2 mb-3">
+                <NumberField Label="HD Program Number" @bind-Value="encoder.HdProgramNumber"
+                             For="() => encoder.HdProgramNumber"/>
+                <NumberField Label="HD Video PID" @bind-Value="encoder.HdVideoPid" For="() => encoder.HdVideoPid"/>
+                <NumberField Label="HD Audio PID" @bind-Value="encoder.HdAudioPid" For="() => encoder.HdAudioPid"/>
+                <NumberField Label="HD Bitrate" @bind-Value="encoder.HdBitrate" For="() => encoder.HdBitrate"/>
+            </div>
+        }
+        <div class="mb-3">
+            <Field Label="Extra Options" Class="">
+                <LinesBox @bind-Value="encoder.ExtraOptions"/>
+            </Field>
+            <ValidationMessage For="() => encoder.ExtraOptions"/>
+        </div>
+        <button type="submit" class="btn btn-primary" disabled="@busy">Save</button>
+    </EditForm>
+</Card>
+
+<Card Title="@($"Processes (Updated {Formatting.Ago(star.LastUpdate)})")" Flush>
+    <table class="table table-sm mb-0">
+        <thead>
+        <tr>
+            <th>Name</th>
+            <th>Uptime</th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (StarProcess process in star.Processes)
+        {
+            <tr class="@(process.Uptime is null
+                           ? "table-danger"
+                           : "table-success")">
+                <td>@process.Name</td>
+                <td>@(process.Uptime?.ToString() ?? "Not running")</td>
+            </tr>
+        }
+        @if (star.Processes.Count == 0)
+        {
+            <tr>
+                <td colspan="2" class="text-body-secondary">No processes reported.</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</Card>
+
+@code {
+
+    private bool changingConfig, busy, hasRemoveConfig;
+    private DecoderSettings decoder = new();
+    private EncoderSettings encoder = new();
+    private StarSettings settings = new();
+    private Star? star;
+
+    /// <summary>
+    ///     The ID of the Star to show.
+    /// </summary>
+    [Parameter]
+    public Guid Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = null!;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Stars.Changed -= OnChanged;
+        Users.Changed -= OnChanged;
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        Stars.Changed += OnChanged;
+        Users.Changed += OnChanged;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+        (Status, changingConfig) = (null, false);
+        if (star is not null)
+            (settings, decoder, encoder) = (star.Settings with
+                { }, star.Decoder with
+                { }, star.Encoder with
+                { });
+    }
+
+    private void CancelConfigChange()
+    {
+        settings.ConfigId = star!.Settings.ConfigId;
+        changingConfig    = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        Guid id = Id;
+        Star? loaded = await Users.GetUserAsync((await AuthenticationState).User) is { } user && user.CanAccess(id)
+            ? await Stars.GetStarAsync(id)
+            : null;
+        bool hasR = loaded is not null && (await Configs.GetSummaryAsync(loaded.Settings.ConfigId))?.HasR == true;
+        if (id == Id) (star, hasRemoveConfig) = (loaded, hasR);
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private Task RebootAsync() => RunControlAsync("Reboot", "Reboot", $"{star!.Name} will perform a full system reboot. Video output and all I2 services will be unavailable until startup completes.");
+
+    private async Task RedeliverConfigAsync()
+    {
+        Star target = star!;
+        string configId = target.Settings.ConfigId;
+        if (!await Confirm.ConfirmAsync(new ConfirmRequest("Redeliver Config", target.Connected
+                    ? $"The current contents of config {configId} will be delivered to {target.Name} as a StarBundle and its I2 services will be restarted. Presentations and data ingest will be interrupted until the services reinitialize."
+                    : $"{target.Name} is not connected. The current contents of config {configId} will be queued and delivered when it connects, followed by a restart of its I2 services.",
+                "Redeliver Config", true))) return;
+
+        await RunAsync(async () => SetStatus(await Stars.RedeliverConfigAsync(target.Id) == ConfigDelivery.Queued
+                ? $"Config {configId} is queued and will be delivered when {target.Name} connects."
+                : $"Config {configId} was delivered to {target.Name} and its I2 services were restarted."),
+            error => $"Config {configId} could not be delivered to {target.Name}: {error}");
+    }
+
+    private Task RestartAsync() => RunControlAsync("Restart I2 Service", "Restart", $"All I2 services on {star!.Name} will be stopped and restarted. Presentations and data ingest will be interrupted until the services reinitialize.");
+
+    private async Task RunAsync(Func<Task> action, Func<string, string> failed)
+    {
+        if (busy) return;
+
+        busy = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            SetStatus(failed(ex.Message), true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task RunControlAsync(string jobName, string confirmText, string message)
+    {
+        Star target = star!;
+        string command = I2JobCatalog.Command(jobName, new Dictionary<string, string?>());
+        if (!await Confirm.ConfirmAsync(new ConfirmRequest(jobName, message, confirmText, true, command))) return;
+
+        await RunAsync(async () =>
+        {
+            ExecOutcome outcome = await Stars.ExecAsync(target.Id, command);
+            SetStatus(outcome.Success
+                ? $"{jobName} sent to {target.Name}."
+                : $"{jobName} failed on {target.Name}: {outcome.Error ?? outcome.Output}", !outcome.Success);
+        }, error => $"{jobName} failed: {error}");
+    }
+
+    private async Task SaveAsync(string section, Action<Star> update, Func<Guid, Task<ExecOutcome>> apply)
+    {
+        Star target = star!;
+        bool saved = false;
+        if (target.Connected &&
+            !await Confirm.ConfirmAsync(new ConfirmRequest("Restart Pipeline",
+                $"{section} will be applied to {target.Name} and its I2jPipeline process will be restarted. Video output will drop until the pipeline is running again.",
+                "Save and Restart", true))) return;
+
+        await RunAsync(async () =>
+        {
+            await Stars.UpdateStarAsync(target.Id, update);
+            saved = true;
+            if (!target.Connected)
+            {
+                SetStatus($"{section} saved, but {target.Name} is not connected so they were not applied.", true);
+                return;
+            }
+
+            ExecOutcome outcome = await apply(target.Id);
+            SetStatus(outcome.Success
+                ? $"{section} saved and applied to {target.Name}."
+                : $"{section} saved, but applying them to {target.Name} failed: {outcome.Error ?? outcome.Output}", !outcome.Success);
+        }, error => saved
+            ? $"{section} saved, but applying them to {target.Name} failed: {error}"
+            : $"{section} were not saved: {error}");
+    }
+
+    private Task SaveDecoderAsync() => SaveAsync("Pipeline decoder settings", s => s.Decoder = decoder with
+        { }, Stars.ApplyDecoderAsync);
+
+    private Task SaveEncoderAsync() => SaveAsync("Pipeline encoder settings", s => s.Encoder = encoder with
+        { }, Stars.ApplyEncoderAsync);
+
+    private async Task SaveSettingsAsync()
+    {
+        Star target = star!;
+        if (target.Connected &&
+            (target.ConfigPending || target.Settings != settings) &&
+            !await Confirm.ConfirmAsync(new ConfirmRequest("Deliver Config",
+                $"Config {settings.ConfigId} will be delivered to {target.Name} as a StarBundle and its I2 services will be restarted. Presentations and data ingest will be interrupted until the services reinitialize.",
+                "Deliver Config", true))) return;
+
+        await RunAsync(async () =>
+        {
+            ConfigDelivery delivery = await Stars.SetSettingsAsync(target.Id, settings);
+            changingConfig = false;
+            SetStatus(delivery switch
+            {
+                ConfigDelivery.Delivered => $"Settings saved. Config {settings.ConfigId} was delivered to {target.Name} and its I2 services were restarted.",
+                ConfigDelivery.Queued => $"Settings saved. Config {settings.ConfigId} is queued and will be delivered when {target.Name} connects.",
+                _ => "Settings saved.",
+            });
+        }, error => $"Settings were not saved, the config could not be delivered to {target.Name}: {error}");
+    }
+
+    private async Task SetDataDeliveryAsync(bool enabled)
+    {
+        Star target = star!;
+        await RunAsync(async () =>
+        {
+            await Stars.UpdateStarAsync(target.Id, s => s.DataDelivery = enabled);
+            SetStatus($"Weather data delivery {(enabled ? "enabled" : "disabled")} for {target.Name}.");
+        }, error => $"Weather data delivery for {target.Name} was not changed: {error}");
+    }
+
+    private async Task SetRemovedFromServiceAsync(bool remove)
+    {
+        Star target = star!;
+        string configId = target.Settings.ConfigId;
+        if (!await Confirm.ConfirmAsync(remove
+                ? new ConfirmRequest("Remove from Service", $"{target.Name} will be switched to its Remove from Service config (MachineProductCfg_R{configId}), which disables localization, and its I2 services will be restarted. Localized products will not air until the Star is returned to service.", "Remove from Service", true)
+                : new ConfirmRequest("Return to Service", $"{target.Name} will be switched back to its primary config (MachineProductCfg_{configId}) and its I2 services will be restarted. Localization will be re-enabled.", "Return to Service"))) return;
+
+        await RunAsync(async () =>
+        {
+            bool queued = await Stars.SetRemovedFromServiceAsync(target.Id, remove) == ConfigDelivery.Queued;
+            SetStatus($"{target.Name} {(remove ? "removed from" : "returned to")} service." +
+                      (queued
+                          ? $" The config is queued and will be delivered when {target.Name} connects."
+                          : ""));
+        }, error => $"{(remove ? "Remove from Service" : "Return to Service")} failed: {error}");
+    }
+
+}

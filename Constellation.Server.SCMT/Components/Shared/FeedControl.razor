@@ -1,0 +1,149 @@
+@using Constellation.Core.Shared.Configuration
+@inject FeedService Feeds
+@inject ConfirmService Confirm
+
+<Card Title="Control">
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        @foreach (FeedWorkflow workflow in buttons)
+        {
+            <button class="btn btn-@workflow.Button.ToString().ToLowerInvariant() hn-quick" disabled="@busy"
+                    @onclick="() => FireAsync(workflow)">@workflow.Name</button>
+        }
+        @if (buttons.Length == 0)
+        {
+            <span class="text-body-secondary">No manual workflows yet.</span>
+        }
+    </div>
+    <dl class="hn-state mb-0">
+        <dt>Stars</dt>
+        <dd>
+            <ConnectedCount Connected="Feed.ConnectedStarIds.Length" Total="Assigned"/>
+        </dd>
+        <dt>Last Cue</dt>
+        <dd title="@(Feed.LastCue is { } cue
+                       ? Formatting.Local(cue)
+                       : null)">
+            @Formatting.Capitalize(Formatting.Ago(Feed.LastCue))
+        </dd>
+        <dt class="mt-2">Overlay</dt>
+        <dd class="mt-2">@(overlay ?? "None")</dd>
+        @foreach (FeedVariable variable in Feed.Variables)
+        {
+            <dt>@variable.Name</dt>
+            <dd>
+                <span class="font-monospace">@state.Value(variable.Name, defaults)</span>
+                @if (state.NextCue.GetValueOrDefault(variable.Name) is { } next)
+                {
+                    <span class="badge text-bg-warning ms-1">Next cue: <span class="font-monospace">@next</span></span>
+                }
+            </dd>
+        }
+    </dl>
+    @if (requests.Count > 0)
+    {
+        <details class="mt-3">
+            <summary>History (@requests.Count)</summary>
+            <table class="table table-sm align-middle mt-2 mb-0">
+                <tbody>
+                @foreach (WorkflowRequest request in requests)
+                {
+                    (string text, string style) = Describe(request);
+                    <tr>
+                        <td class="text-nowrap text-body-secondary">@Formatting.Local(request.Requested)</td>
+                        <td>@request.WorkflowName</td>
+                        <td>@Formatting.Capitalize(request.User)</td>
+                        <td class="text-end">
+                            <StatusPill Text="@text" Style="@style"/>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </details>
+    }
+</Card>
+
+@code {
+
+    private bool busy;
+    private FeedWorkflow[] buttons = [];
+    private Dictionary<string, string> defaults = [];
+    private string? overlay;
+    private IReadOnlyList<WorkflowRequest> requests = [];
+    private Feed? shown;
+    private FeedState state = new();
+
+    /// <summary>
+    ///     The number of Stars assigned to the feed.
+    /// </summary>
+    [Parameter]
+    public int Assigned { get; set; }
+
+    /// <summary>
+    ///     The feed to control, loaded with its related items.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public Feed Feed { get; set; } = null!;
+
+    /// <summary>
+    ///     The callback raised with the message when a workflow request fails.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> OnError { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = null!;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(Feed, shown)) return;
+
+        IReadOnlyList<string> overlays = FeedService.Overlays(Feed);
+        (shown, state, defaults) = (Feed, FeedState.FromJson(Feed.State), Feed.Variables.ToDictionary(v => v.Name, v => v.Value));
+        buttons                  = [.. Feed.Workflows.Where(w => w is { Enabled: true, Trigger: WorkflowTrigger.Manual })];
+        overlay = new[]
+            {
+                state.Overlay, FeedSettings.FromJson(Feed.Settings).Video.Overlay.Image,
+            }
+            .FirstOrDefault(image => image is not null && overlays.Contains(image));
+        requests = await Feeds.GetRequestsAsync(Feed.Id);
+    }
+
+    private async Task FireAsync(FeedWorkflow workflow)
+    {
+        if (busy ||
+            workflow.Confirm &&
+            !await Confirm.ConfirmAsync(new ConfirmRequest(workflow.Name, $"{workflow.Name} will run on {Feed.Name} now.", "Run",
+                workflow.Button == WorkflowButton.Danger))) return;
+
+        busy = true;
+        try
+        {
+            await Feeds.RequestRunAsync(workflow, (await AuthenticationState).User.Identity?.Name ?? "");
+            requests = await Feeds.GetRequestsAsync(Feed.Id);
+            StateHasChanged();
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            requests = await Feeds.GetRequestsAsync(Feed.Id);
+        }
+        catch (Exception ex)
+        {
+            await OnError.InvokeAsync(ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static (string Text, string Style) Describe(WorkflowRequest request) => request switch
+    {
+        { Handled: null } when DateTimeOffset.UtcNow - request.Requested > WorkflowRequest.Expiry => ("Expired", "danger"),
+        { Handled: null } => ("Waiting", "secondary"),
+        { Result: WorkflowRequest.Running } => ("Running", "warning"),
+        { Result: WorkflowRequest.Completed } => ("Completed", "success"),
+        _ => (request.Result ?? "Failed", "danger"),
+    };
+
+}

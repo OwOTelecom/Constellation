@@ -1,0 +1,91 @@
+name: constellation
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: constellation
+      POSTGRES_USER: constellation
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-constellation}
+    ports:
+      - "${POSTGRES_BIND:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U constellation -d constellation" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  scmt:
+    build:
+      context: .
+      dockerfile: Constellation.Server.SCMT/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      TZ: ${TZ:-Etc/UTC}
+      Urls: http://+:5290
+      ConnectionStrings__Default: Host=postgres;Database=constellation;Username=constellation;Password=${POSTGRES_PASSWORD:-constellation}
+      ConfigArchive__Path: /config/HeadendSpecific.zip
+      Moon__Locations__Path: /config/LFRecord.db
+      Moon__National__Path: /config/NationalLDLCities.xml
+      ReceiverPackage__Path: /app/receiver
+    ports:
+      - "${SCMT_PORT:-5290}:5290"
+    volumes:
+      - ./Constellation.Server.SCMT:/config:ro
+      - type: bind
+        source: ./Constellation.Server.SCMT/appsettings.json
+        target: /app/appsettings.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - scmt-keys:/home/app/.aspnet/DataProtection-Keys
+      - scmt-bundles:/home/app/.local/share/Constellation/StarBundles
+    healthcheck:
+      test: [ "CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5290" ]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+  video:
+    profiles: [ "video" ]
+    build:
+      context: .
+      dockerfile: Constellation.Server.Video/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      scmt:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      Urls: http://+:5280
+      ConnectionStrings__Default: Host=postgres;Database=constellation;Username=constellation;Password=${POSTGRES_PASSWORD:-constellation}
+    ports:
+      - "${VIDEO_PORT:-5280}:5280"
+    volumes:
+      - type: bind
+        source: ./Constellation.Server.Video/appsettings.json
+        target: /app/appsettings.json
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: [ "CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5280" ]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  postgres:
+  scmt-keys:
+  scmt-bundles:

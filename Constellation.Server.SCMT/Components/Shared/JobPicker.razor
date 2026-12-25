@@ -1,0 +1,98 @@
+<div class="position-relative">
+    <input id="@Id" class="form-control" autocomplete="off" spellcheck="false"
+           placeholder="Search jobs by name or category…"
+           value="@text" @oninput="OnInput" @onfocus="Open" @onblur="Close" @onkeydown="OnKeyDownAsync"/>
+    @if (open)
+    {
+        <div class="dropdown-menu show w-100 hn-picker-menu">
+            @foreach (IGrouping<string, I2Job> group in results.GroupBy(j => j.Category))
+            {
+                <h6 class="dropdown-header">@group.Key</h6>
+                @foreach (I2Job result in group)
+                {
+                    <button type="button" class="dropdown-item @(results[active] == result
+                                                                   ? "active"
+                                                                   : null)"
+                            @onmousedown="() => SelectAsync(result)">
+                        <span class="hn-picker-text d-block">
+                            <span class="d-block">@result.Name</span>
+                            <small class="d-block opacity-75 text-truncate">@result.Summary</small>
+                        </span>
+                    </button>
+                }
+            }
+            @if (results.Count == 0)
+            {
+                <div class="dropdown-item-text small text-body-secondary">No jobs match.</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+
+    private int active;
+    private bool open;
+    private List<I2Job> results = [];
+    private string? text;
+
+    /// <summary>
+    ///     The HTML ID of the input.
+    /// </summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>
+    ///     The selected job, or <see langword="null" /> for none.
+    /// </summary>
+    [Parameter]
+    public I2Job? Value { get; set; }
+
+    /// <summary>
+    ///     The callback raised when the user selects a different job.
+    /// </summary>
+    [Parameter]
+    public EventCallback<I2Job?> ValueChanged { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet() => text = Value?.Name;
+
+    private Task Close(FocusEventArgs _) => SelectAsync(null);
+
+    private void OnInput(ChangeEventArgs e) => Search(text = e.Value?.ToString());
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (!open) return;
+
+        switch (e.Key)
+        {
+            case "ArrowDown": active = Math.Min(active + 1, results.Count - 1); break;
+            case "ArrowUp": active   = Math.Max(active - 1, 0); break;
+            case "Enter" or "Tab": await SelectAsync(results.ElementAtOrDefault(active)); break;
+            case "Escape": await SelectAsync(null); break;
+        }
+    }
+
+    private void Open() => Search(null);
+
+    private void Search(string? query)
+    {
+        string[] words = query?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        results =
+        [
+            .. I2JobCatalog.Jobs.Where(j =>
+                words.All(w => $"{j.Name} {j.Category}".Split(' ').Any(p => p.StartsWith(w, StringComparison.OrdinalIgnoreCase)))),
+        ];
+        (active, open) = (Math.Max(0, Value is null
+            ? 0
+            : results.IndexOf(Value)), true);
+    }
+
+    private async Task SelectAsync(I2Job? job)
+    {
+        (open, text) = (false, job?.Name ?? Value?.Name);
+        if (job is not null && job != Value) await ValueChanged.InvokeAsync(job);
+    }
+
+}
