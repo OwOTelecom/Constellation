@@ -1,12 +1,12 @@
 // Constellation - IntelliStar data aggregation and affiliate management system
 // Copyright (C) 2026 sudokoko/nekosrc. Licensed under AGPL-3.0.
-// 
+//
 // Brought to you by the OwO Telecom Crew™. OGs of the TWC in the IND/BLI.
-// 
+//
 // First came Azmo. Then there was Brick, and lo, it was Biatch. And now... Aria. The
 // old texts spoke of a fourth, one whose name would fall soft as a hymn, and I spent
 // years bracing for her. Nobody warned me she would be the one worth staying for.
-// 
+//
 // inquiries@theweather.company
 
 using System.Collections.Concurrent;
@@ -34,16 +34,18 @@ public sealed class AlertFeed(WeatherCompanyClient client)
     private readonly ConcurrentDictionary<(decimal? Lat, decimal? Long), IReadOnlyList<AlertHeadline>> lastKnown = new();
 
     /// <summary>
-    ///     Gets the active alerts for the given locations.
+    ///     Gets the active and cancelled alert events for the given locations.
     /// </summary>
     /// <param name="locations">The locations to check. Those without coordinates are ignored.</param>
+    /// <param name="areas">The county and zone codes to include. Alerts for other areas are ignored.</param>
     /// <param name="cancellationToken">Cancels the requests.</param>
     /// <returns>
-    ///     The distinct active alerts, or <see langword="null" /> when none are known and a location could not be
-    ///     checked.
+    ///     The distinct events in a stable order, or <see langword="null" /> when none are known and a location could
+    ///     not be checked.
     /// </returns>
-    public async Task<IReadOnlyList<ActiveAlert>?> GetActiveAsync
-        (IReadOnlyList<Location> locations, CancellationToken cancellationToken)
+    /// <remarks>An event that is cancelled in only some areas stays active in the others.</remarks>
+    public async Task<IReadOnlyList<AlertEvent>?> GetEventsAsync
+        (IReadOnlyList<Location> locations, IReadOnlySet<string> areas, CancellationToken cancellationToken)
     {
         List<AlertHeadline> current = [];
         bool complete = true;
@@ -57,9 +59,9 @@ public sealed class AlertFeed(WeatherCompanyClient client)
             else complete = false;
         }
 
-        IReadOnlyList<ActiveAlert> active = SelectActive(current, DateTimeOffset.UtcNow);
-        return complete || active.Count > 0
-            ? active
+        IReadOnlyList<AlertEvent> events = SelectEvents(current, areas, DateTimeOffset.UtcNow);
+        return complete || events.Count > 0
+            ? events
             : null;
     }
 
@@ -123,44 +125,69 @@ public sealed class AlertFeed(WeatherCompanyClient client)
             : $"{description} {instruction}";
     }
 
-    private static ActiveAlert? CreateActive(AlertHeadline alert, DateTimeOffset now)
+    private static AlertEvent? CreateEvent(IGrouping<AlertEventKey, AlertHeadline> alerts)
     {
-        DateTimeOffset? expire = AlertFormat.FromUnix(alert.ExpireTimeUtc);
-        DateTimeOffset? end = AlertFormat.FromUnix(alert.EndTimeUtc);
-        if ((expire < end
-                ? expire
-                : end ?? expire) is not { } expiration)
-        {
-            Log.Warning("Skipping alert {DetailKey} because it has no expiration", alert.DetailKey);
-            return null;
-        }
+        bool cancelled = alerts.All(IsCancelled);
+        List<AlertHeadline> areas =
+        [
+            .. alerts.Where(alert => IsCancelled(alert) == cancelled)
+                .OrderByDescending(alert => alert.ProcessTimeUtc)
+                .ThenBy(alert => alert.DetailKey, StringComparer.Ordinal)
+                .DistinctBy(alert => alert.AreaId)
+                .OrderBy(alert => alert.AreaId, StringComparer.Ordinal),
+        ];
+        AlertHeadline latest = areas.MaxBy(alert => alert.ProcessTimeUtc)!;
+        return GetExpiration(latest) is { } expiration
+            ? new AlertEvent(latest, alerts.Key, expiration, cancelled, areas)
+            : null;
+    }
 
-        if (expiration <= now) return null;
-
-        string phenomena = alert.Phenomena?.Trim() ?? "";
-        (string significance, AlertStyle style) = AlertStyles.Find(phenomena, alert.Significance?.Trim() ?? "");
-        return new ActiveAlert(alert, phenomena, significance, style, expiration);
+    private static AlertEventKey CreateKey(AlertHeadline alert)
+    {
+        string significance = alert.Significance?.Trim() ?? "";
+        string number = alert.EventTrackingNumber?.Trim() ?? "";
+        return new AlertEventKey(alert.OfficeCode?.Trim() ?? "", alert.Phenomena?.Trim() ?? "",
+            significance is "" or "TB"
+                ? significance
+                : significance[..1],
+            int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out _)
+                ? number
+                : "0000");
     }
 
     private static string GetEventId(AlertHeadline alert) => string.IsNullOrEmpty(alert.EventTrackingNumber?.Trim('0', ' '))
         ? alert.Identifier ?? alert.DetailKey ?? ""
         : $"{alert.OfficeCode}.{alert.Phenomena}.{alert.Significance}.{alert.EventTrackingNumber}";
 
+    private static DateTimeOffset? GetExpiration(AlertHeadline alert)
+    {
+        DateTimeOffset? expire = AlertFormat.FromUnix(alert.ExpireTimeUtc);
+        DateTimeOffset? end = AlertFormat.FromUnix(alert.EndTimeUtc);
+        DateTimeOffset? expiration = expire < end
+            ? expire
+            : end ?? expire;
+        if (expiration is null) Log.Warning("Skipping alert {DetailKey} because it has no expiration", alert.DetailKey);
+        return expiration;
+    }
+
     private static bool IsCancelled(AlertHeadline alert) => alert.MessageTypeCode == 3 ||
                                                             string.Equals(alert.MessageType, "Cancel",
                                                                 StringComparison.OrdinalIgnoreCase);
 
-    private static IReadOnlyList<ActiveAlert> SelectActive(List<AlertHeadline> alerts, DateTimeOffset now)
+    private static IReadOnlyList<AlertEvent> SelectEvents
+        (IEnumerable<AlertHeadline> alerts, IReadOnlySet<string> areas, DateTimeOffset now)
     {
+        List<AlertHeadline> local = [.. alerts.Where(alert => alert.AreaId is { } area && areas.Contains(area))];
         HashSet<(string Event, string? Area)> cancelled =
-            [.. alerts.Where(IsCancelled).Select(alert => (GetEventId(alert), alert.AreaId))];
+            [.. local.Where(IsCancelled).Select(alert => (GetEventId(alert), alert.AreaId))];
         return
         [
-            .. alerts.Where(alert => !IsCancelled(alert) && !cancelled.Contains((GetEventId(alert), alert.AreaId)))
-                .OrderByDescending(alert => alert.ProcessTimeUtc)
-                .Select(alert => CreateActive(alert, now))
-                .OfType<ActiveAlert>()
-                .DistinctBy(active => GetEventId(active.Alert)),
+            .. local.Where(alert => IsCancelled(alert) ||
+                                    !cancelled.Contains((GetEventId(alert), alert.AreaId)) && GetExpiration(alert) > now)
+                .GroupBy(CreateKey)
+                .Select(CreateEvent)
+                .OfType<AlertEvent>()
+                .OrderBy(alertEvent => alertEvent.Key.ToString(), StringComparer.Ordinal),
         ];
     }
 }

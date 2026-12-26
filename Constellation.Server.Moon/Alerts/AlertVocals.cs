@@ -9,12 +9,10 @@
 // 
 // inquiries@theweather.company
 
-using Constellation.Core.Weather.Records;
-
 namespace Constellation.Server.Moon.Alerts;
 
 /// <summary>
-///     Maps alert types to headline vocal codes and audio clips.
+///     Maps alert types to headline vocal codes.
 /// </summary>
 public static class AlertVocals
 {
@@ -96,24 +94,6 @@ public static class AlertVocals
         ["TAV_W"] = "HE077",
         ["TAV_A"] = "HE078",
         ["TO_W"]  = "HE0110",
-    };
-
-    /// <summary>
-    ///     Creates the audio sequence that announces an alert type.
-    /// </summary>
-    /// <param name="phenomena">The phenomena code.</param>
-    /// <param name="significance">The significance code.</param>
-    /// <returns>A sequence with the audio clip of the alert type.</returns>
-    public static HeadlineVocalSequence CreateSequence(string phenomena, string significance) => new()
-    {
-        AudioSeq = new HeadlineAudioSequence
-        {
-            Code = "HE",
-            AudioClip = new HeadlineAudioClip
-            {
-                Path = $@"domestic/vocalLocal/Cantore/Headline_Event_Phrases\{phenomena}_{significance}.wav",
-            },
-        },
     };
 
     /// <summary>

@@ -113,7 +113,6 @@ public sealed class WeatherCompanyClient(HttpClient http, IMemoryCache cache, IO
             Log.Warning("{Endpoint} returned {StatusCode} for {Resource}", endpoint.Name, (int)response.StatusCode,
                 resource);
             return default;
-
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or JsonException or XmlException
                                               or InvalidOperationException ||

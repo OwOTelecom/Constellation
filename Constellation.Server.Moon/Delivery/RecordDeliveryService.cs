@@ -10,6 +10,7 @@
 // inquiries@theweather.company
 
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Constellation.Core.Weather.Records;
 using Constellation.Server.Moon.Configuration;
 using Constellation.Server.Moon.Encoding;
@@ -28,7 +29,10 @@ namespace Constellation.Server.Moon.Delivery;
 /// <param name="importer">Imports the locations before the first delivery.</param>
 /// <param name="resolver">Resolves the interests of each Star.</param>
 /// <param name="options">The configured options.</param>
-/// <remarks>A Star is served again once the source's interval has passed or its interests change.</remarks>
+/// <remarks>
+///     A Star is served again once the source's interval has passed or its interests change. Unchanged records are
+///     skipped when <see cref="IRecordSource.OnlyWhenChanged" /> is set.
+/// </remarks>
 public sealed class RecordDeliveryService
 (
     IEnumerable<IRecordSource> sources,
@@ -54,29 +58,32 @@ public sealed class RecordDeliveryService
         await Task.WhenAll(sources.Select(source => this.RunAsync(source, stoppingToken)));
     }
 
-    private async Task<bool> DeliverAsync
-        (IRecordSource source, string recordType, StarTarget star, CancellationToken cancellationToken)
+    private async Task<string?> DeliverAsync
+        (IRecordSource source, string recordType, StarTarget star, string? lastHash, CancellationToken cancellationToken)
     {
         try
         {
             IReadOnlyList<I2Record> records = await source.CollectAsync(
                 await resolver.ResolveAsync(star.Interests, cancellationToken), cancellationToken);
-            if (RecordEncoder.Encode(source.RecordType, records) is not { } encoded) return false;
+            if (RecordEncoder.Encode(source.RecordType, records) is not { } encoded) return null;
+
+            string hash = Convert.ToHexString(SHA256.HashData(encoded.Content));
+            if (source.OnlyWhenChanged && hash == lastHash) return hash;
 
             if (await stars.DeliverAsync(star.Id, encoded.FileName, encoded.Content, source.Priority, cancellationToken) is
                 { } error)
             {
                 Log.Warning("Could not deliver {RecordType} to Star {StarId}: {Error}", recordType, star.Id, error);
-                return false;
+                return null;
             }
 
             Log.Information("Delivered {Count} {RecordType} records to Star {StarId}", encoded.Count, recordType, star.Id);
-            return true;
+            return hash;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             Log.Error(exception, "Could not deliver {RecordType} to Star {StarId}", recordType, star.Id);
-            return false;
+            return null;
         }
     }
 
@@ -91,8 +98,11 @@ public sealed class RecordDeliveryService
                 if (deliveries.TryGetValue(star.Id, out Delivery? last) && !last.IsDue(star, source.Interval)) continue;
 
                 long started = Stopwatch.GetTimestamp();
-                if (await this.DeliverAsync(source, recordType, star, stoppingToken))
-                    deliveries[star.Id] = new Delivery(started, star.Interests);
+                string? lastHash = last is not null && star.Interests.Matches(last.Interests)
+                    ? last.Hash
+                    : null;
+                if (await this.DeliverAsync(source, recordType, star, lastHash, stoppingToken) is { } hash)
+                    deliveries[star.Id] = new Delivery(started, star.Interests, hash);
             }
 
             return false;
@@ -116,7 +126,7 @@ public sealed class RecordDeliveryService
         }
     }
 
-    private sealed record Delivery(long Started, InterestList Interests)
+    private sealed record Delivery(long Started, InterestList Interests, string Hash)
     {
         public bool IsDue(StarTarget star, TimeSpan interval) => Stopwatch.GetElapsedTime(this.Started) >= interval ||
                                                                  !star.Interests.Matches(this.Interests);

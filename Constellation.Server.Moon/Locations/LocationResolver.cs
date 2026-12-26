@@ -49,6 +49,7 @@ public sealed class LocationResolver(IDbContextFactory<DatabaseContext> factory,
         StarLocations locations = new(Known(interests.Locations));
         return locations with
         {
+            Areas = interests.Areas,
             Local = [.. locations.Cities.Where(city => city == primary || IsLocal(city))],
             National = Known(national.Keys),
         };

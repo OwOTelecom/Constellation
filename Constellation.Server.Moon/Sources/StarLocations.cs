@@ -25,6 +25,11 @@ public sealed record StarLocations(IReadOnlyList<Location> All)
     public IReadOnlyList<Location> Cities { get; } = [.. All.Where(location => location.LocType == "1")];
 
     /// <summary>
+    ///     The configured county and zone codes.
+    /// </summary>
+    public IReadOnlySet<string> Areas { get; init; } = new HashSet<string>();
+
+    /// <summary>
     ///     The primary city and the cities within the configured counties and zones.
     /// </summary>
     public IReadOnlyList<Location> Local { get; init; } = [];

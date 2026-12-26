@@ -77,8 +77,7 @@ public static class MoonServiceCollectionExtensions
             services.AddIndexSource<WateringNeedsResponse, WateringNeeds>(IndexEndpoints.WateringNeeds,
                 (record, response) => record.Index = response.Index);
             services.AddSingleton<IRecordSource, ClimatologySource>();
-            services.AddSingleton<IRecordSource, HeadlineSource>();
-            services.AddSingleton<IRecordSource, BulletinCrawlsSource>();
+            services.AddSingleton<IRecordSource, BERecordSource>();
 
             services.AddHostedService<RecordDeliveryService>();
         }

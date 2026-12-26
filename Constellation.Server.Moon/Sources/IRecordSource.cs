@@ -31,6 +31,11 @@ public interface IRecordSource
     bool Priority => false;
 
     /// <summary>
+    ///     Whether the records are only delivered when they have changed. Defaults to <see langword="false" />.
+    /// </summary>
+    bool OnlyWhenChanged => false;
+
+    /// <summary>
     ///     The type of the collected records.
     /// </summary>
     Type RecordType { get; }
