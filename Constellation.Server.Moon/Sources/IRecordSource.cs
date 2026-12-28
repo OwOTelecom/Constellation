@@ -26,14 +26,14 @@ public interface IRecordSource
     TimeSpan Interval { get; }
 
     /// <summary>
-    ///     Whether the records are delivered as priority data. Defaults to <see langword="false" />.
-    /// </summary>
-    bool Priority => false;
-
-    /// <summary>
     ///     Whether the records are only delivered when they have changed. Defaults to <see langword="false" />.
     /// </summary>
     bool OnlyWhenChanged => false;
+
+    /// <summary>
+    ///     Whether the records are delivered as priority data. Defaults to <see langword="false" />.
+    /// </summary>
+    bool Priority => false;
 
     /// <summary>
     ///     The type of the collected records.

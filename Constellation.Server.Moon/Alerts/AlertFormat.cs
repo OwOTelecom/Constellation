@@ -42,6 +42,14 @@ public static partial class AlertFormat
     }
 
     /// <summary>
+    ///     Formats a time in UTC to the minute, as used by alert events.
+    /// </summary>
+    /// <param name="time">The time to format.</param>
+    /// <returns>The formatted time.</returns>
+    public static string MinuteTime(DateTimeOffset time) =>
+        time.UtcDateTime.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
+
+    /// <summary>
     ///     Collapses whitespace and control characters into single spaces.
     /// </summary>
     /// <param name="text">The text to collapse.</param>
@@ -57,14 +65,6 @@ public static partial class AlertFormat
     /// <returns>The formatted time.</returns>
     public static string Time(DateTimeOffset time) =>
         time.UtcDateTime.ToString(DataRecordAttribute.DateFormat, CultureInfo.InvariantCulture);
-
-    /// <summary>
-    ///     Formats a time in UTC to the minute, as used by alert events.
-    /// </summary>
-    /// <param name="time">The time to format.</param>
-    /// <returns>The formatted time.</returns>
-    public static string MinuteTime(DateTimeOffset time) =>
-        time.UtcDateTime.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
 
     [GeneratedRegex(@"[\s\p{Cc}]+", RegexOptions.CultureInvariant)]
     private static partial Regex BreakRegex();

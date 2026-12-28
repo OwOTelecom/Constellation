@@ -145,6 +145,6 @@ public sealed record DecoderSettings : IValidatableObject
         ("bcstinsrc", PipelineConfig.NullIfEmpty(this.SourceAddress)),
         ("h264", this.H264Input
             ? 1
-            : null),
+            : 0),
     ];
 }
